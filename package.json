@@ -1,0 +1,16 @@
+{
+  "name": "confera",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CONFERA — Corporate WebRTC video conferencing platform",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,yellow \"npm --prefix backend run dev\" \"npm --prefix frontend start\"",
+    "build": "npm --prefix backend install && npm --prefix frontend install && npm --prefix frontend run build",
+    "start": "npm --prefix backend start",
+    "serve": "npm --prefix frontend run build && npm --prefix backend start",
+    "test": "npm --prefix backend test && npm --prefix frontend test -- --watchAll=false"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

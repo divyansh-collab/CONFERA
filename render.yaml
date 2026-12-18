@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: confera
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: SERVE_FRONTEND
+        value: "true"
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "30"
