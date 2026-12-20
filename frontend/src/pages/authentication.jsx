@@ -1,29 +1,26 @@
 import * as React from 'react';
 import { Navigate, useLocation, Link as RouterLink } from 'react-router-dom';
+import { ThemeProvider } from '@mui/material/styles';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
-import Grid from '@mui/material/Grid';
+import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
-import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
-import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import { AuthContext } from '../contexts/AuthContext';
 import ConferaLogo from '../components/ConferaLogo';
+import { conferaLightPanelTheme } from '../theme';
+import authGlobeImg from '../assets/auth-globe.jpg';
 import '../App.css';
-
-const TRUST_POINTS = [
-    'Server-verified JWT sessions with instant sign-out revocation',
-    'Host-controlled room passcodes, guest gating, and room locks',
-    'Peer-to-peer WebRTC video, audio, screen share, and room chat'
-];
 
 export default function Authentication() {
     const [username, setUsername] = React.useState('');
@@ -106,214 +103,231 @@ export default function Authentication() {
     };
 
     return (
-        <Grid container component="main" sx={{ minHeight: '100vh', bgcolor: '#F8FAFC' }}>
-            <Grid
-                item
-                xs={false}
-                md={6}
-                className="authBrandingPanel"
-                sx={{
-                    display: { xs: 'none', md: 'flex' },
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    p: 6
-                }}
-            >
-                <ConferaLogo variant="light" size="large" />
-
-                <Box sx={{ maxWidth: 460 }}>
-                    <Typography variant="h3" sx={{ color: '#FFFFFF', mb: 2, lineHeight: 1.18 }}>
-                        Conferencing made effortless.
-                    </Typography>
-                    <Typography variant="body1" sx={{ color: '#CBD5E1', mb: 4, lineHeight: 1.7 }}>
-                        Sign in to your corporate CONFERA workspace to schedule or host protected meetings and review session history.
-                    </Typography>
-
-                    <Stack spacing={2}>
-                        {TRUST_POINTS.map((point) => (
-                            <Box key={point} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25 }}>
-                                <CheckCircleOutlineIcon sx={{ color: '#38BDF8', mt: '2px', fontSize: 20 }} />
-                                <Typography variant="body2" sx={{ color: '#E2E8F0', lineHeight: 1.55 }}>
-                                    {point}
-                                </Typography>
-                            </Box>
-                        ))}
-                    </Stack>
-                </Box>
-
-                <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-                    CONFERA Corporate Video Conferencing
-                </Typography>
-            </Grid>
-
-            <Grid
-                item
-                xs={12}
-                md={6}
-                sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    p: { xs: 2.5, sm: 5 }
-                }}
-            >
-                <Paper
-                    variant="outlined"
-                    sx={{
-                        width: '100%',
-                        maxWidth: 440,
-                        p: { xs: 3, sm: 4.5 },
-                        borderRadius: 3,
-                        boxShadow: '0 10px 30px rgba(15, 23, 42, 0.05)'
-                    }}
+        <Box component="main" className="authOuterStage">
+            <Box className="authSplitCard">
+                {/* Left cosmic visual panel matching mockup */}
+                <Box
+                    className="authBrandingPanel"
+                    sx={{ backgroundImage: `url(${authGlobeImg})` }}
                 >
-                    <Box sx={{ display: { xs: 'block', md: 'none' }, mb: 3 }}>
-                        <ConferaLogo showTagline />
-                    </Box>
-
-                    <Typography component="h1" variant="h5" sx={{ color: '#0F172A', mb: 0.75 }}>
-                        {formState === 0 ? 'Sign In' : 'Create Account'}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-                        {formState === 0
-                            ? 'Access your CONFERA workspace and host controls.'
-                            : 'Register your team profile to host secure rooms.'}
-                    </Typography>
-
-                    <Box
-                        sx={{
-                            display: 'grid',
-                            gridTemplateColumns: '1fr 1fr',
-                            gap: 1,
-                            p: 0.5,
-                            bgcolor: '#F1F5F9',
-                            borderRadius: 2,
-                            mb: 2.5
-                        }}
-                    >
-                        <Button
-                            type="button"
-                            variant={formState === 0 ? 'contained' : 'text'}
-                            color={formState === 0 ? 'primary' : 'inherit'}
-                            onClick={() => switchMode(0)}
-                            sx={{ minHeight: 38 }}
-                        >
-                            Sign In
-                        </Button>
-                        <Button
-                            type="button"
-                            variant={formState === 1 ? 'contained' : 'text'}
-                            color={formState === 1 ? 'primary' : 'inherit'}
-                            onClick={() => switchMode(1)}
-                            sx={{ minHeight: 38 }}
-                        >
-                            Sign Up
-                        </Button>
-                    </Box>
-
-                    <Box component="form" noValidate onSubmit={handleAuth}>
-                        {formState === 1 && (
-                            <TextField
-                                margin="normal"
-                                required
-                                fullWidth
-                                id="full-name"
-                                label="Full Name"
-                                name="name"
-                                autoComplete="name"
-                                value={name}
-                                autoFocus
-                                onChange={(e) => {
-                                    setName(e.target.value);
-                                    if (error) setError('');
-                                }}
-                            />
-                        )}
-
-                        <TextField
-                            margin="normal"
-                            required
-                            fullWidth
-                            id="auth-username"
-                            label="Username"
-                            name="username"
-                            autoComplete="username"
-                            inputProps={{
-                                autoCapitalize: 'none',
-                                autoCorrect: 'off',
-                                spellCheck: false
-                            }}
-                            value={username}
-                            autoFocus={formState === 0}
-                            onChange={(e) => {
-                                setUsername(e.target.value);
-                                if (error) setError('');
-                            }}
-                        />
-
-                        <TextField
-                            margin="normal"
-                            required
-                            fullWidth
-                            id="auth-password"
-                            name="password"
-                            label="Password"
-                            type={showPassword ? 'text' : 'password'}
-                            autoComplete={formState === 0 ? 'current-password' : 'new-password'}
-                            value={password}
-                            helperText={formState === 1 ? 'Minimum 6 characters' : ''}
-                            onChange={(e) => {
-                                setPassword(e.target.value);
-                                if (error) setError('');
-                            }}
-                            InputProps={{
-                                endAdornment: (
-                                    <InputAdornment position="end">
-                                        <IconButton
-                                            type="button"
-                                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                            aria-pressed={showPassword}
-                                            onClick={() => setShowPassword((prev) => !prev)}
-                                            edge="end"
-                                        >
-                                            {showPassword ? <VisibilityOff /> : <Visibility />}
-                                        </IconButton>
-                                    </InputAdornment>
-                                )
-                            }}
-                        />
-
-                        {error && (
-                            <Alert severity="error" role="alert" sx={{ mt: 2 }}>
-                                {error}
-                            </Alert>
-                        )}
-
-                        <Button
-                            type="submit"
-                            fullWidth
-                            variant="contained"
-                            color="secondary"
-                            disabled={submitting}
-                            sx={{ mt: 3, mb: 2, minHeight: 46, fontSize: '0.98rem' }}
-                        >
-                            {submitting ? (
-                                <CircularProgress size={22} color="inherit" />
-                            ) : formState === 0 ? (
-                                'Sign In to Workspace'
-                            ) : (
-                                'Create Account'
-                            )}
-                        </Button>
-
-                        <Box sx={{ textAlign: 'center' }}>
-                            <Button component={RouterLink} to="/" size="small" color="primary">
-                                Back to CONFERA Home
-                            </Button>
+                    <Box>
+                        <ConferaLogo variant="light" size="medium" />
+                        <Box sx={{ mt: 4, maxWidth: 320 }}>
+                            <Typography variant="h4" sx={{ color: '#FFFFFF', fontWeight: 800, mb: 1.25 }}>
+                                {formState === 0 ? 'Welcome back!' : 'Connect anywhere.'}
+                            </Typography>
+                            <Typography variant="body2" sx={{ color: '#CBD5E1', lineHeight: 1.65 }}>
+                                {formState === 0
+                                    ? 'Sign in to continue your conferencing journey with AI notes and secure rooms.'
+                                    : 'Create your CONFERA account to host protected rooms and access Gemini AI summaries.'}
+                            </Typography>
                         </Box>
                     </Box>
-                </Paper>
-            </Grid>
+
+                    <Typography variant="caption" sx={{ color: 'rgba(226, 232, 240, 0.78)' }}>
+                        CONFERA · Conferencing made effortless.
+                    </Typography>
+                </Box>
+
+                {/* Right crisp white form panel */}
+                <ThemeProvider theme={conferaLightPanelTheme}>
+                    <Box className="authWhitePanel">
+                        <Box sx={{ display: { xs: 'block', md: 'none' }, mb: 3 }}>
+                            <ConferaLogo variant="dark" showTagline />
+                        </Box>
+
+                        {/* Underline Sign In / Sign Up tabs matching mockup */}
+                        <Box
+                            sx={{
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 1fr',
+                                borderBottom: '1px solid #E2E8F0',
+                                mb: 3
+                            }}
+                        >
+                            <Button
+                                type="button"
+                                onClick={() => switchMode(0)}
+                                sx={{
+                                    borderRadius: 0,
+                                    pb: 1.25,
+                                    fontWeight: 700,
+                                    color: formState === 0 ? '#2563EB' : '#64748B',
+                                    borderBottom: formState === 0 ? '2.5px solid #2563EB' : '2.5px solid transparent',
+                                    '&:hover': { bgcolor: 'transparent', color: '#1D4ED8' }
+                                }}
+                            >
+                                Sign In
+                            </Button>
+                            <Button
+                                type="button"
+                                onClick={() => switchMode(1)}
+                                sx={{
+                                    borderRadius: 0,
+                                    pb: 1.25,
+                                    fontWeight: 700,
+                                    color: formState === 1 ? '#2563EB' : '#64748B',
+                                    borderBottom: formState === 1 ? '2.5px solid #2563EB' : '2.5px solid transparent',
+                                    '&:hover': { bgcolor: 'transparent', color: '#1D4ED8' }
+                                }}
+                            >
+                                Sign Up
+                            </Button>
+                        </Box>
+
+                        <Typography component="h1" variant="h5" sx={{ color: '#0F172A', fontWeight: 800, mb: 0.5 }}>
+                            {formState === 0 ? 'Sign In' : 'Create Account'}
+                        </Typography>
+                        <Typography variant="body2" sx={{ color: '#64748B', mb: 2 }}>
+                            {formState === 0
+                                ? 'Enter your credentials to open your workspace.'
+                                : 'Register your team profile in seconds.'}
+                        </Typography>
+
+                        <Box component="form" noValidate onSubmit={handleAuth}>
+                            {formState === 1 && (
+                                <TextField
+                                    margin="dense"
+                                    required
+                                    fullWidth
+                                    id="full-name"
+                                    label="Full Name"
+                                    name="name"
+                                    autoComplete="name"
+                                    value={name}
+                                    autoFocus
+                                    onChange={(e) => {
+                                        setName(e.target.value);
+                                        if (error) setError('');
+                                    }}
+                                    InputProps={{
+                                        startAdornment: (
+                                            <InputAdornment position="start">
+                                                <PersonOutlineIcon fontSize="small" sx={{ color: '#94A3B8' }} />
+                                            </InputAdornment>
+                                        )
+                                    }}
+                                />
+                            )}
+
+                            <TextField
+                                margin="dense"
+                                required
+                                fullWidth
+                                id="auth-username"
+                                label="Username"
+                                name="username"
+                                autoComplete="username"
+                                inputProps={{
+                                    autoCapitalize: 'none',
+                                    autoCorrect: 'off',
+                                    spellCheck: false
+                                }}
+                                value={username}
+                                autoFocus={formState === 0}
+                                onChange={(e) => {
+                                    setUsername(e.target.value);
+                                    if (error) setError('');
+                                }}
+                                InputProps={{
+                                    startAdornment: (
+                                        <InputAdornment position="start">
+                                            <PersonOutlineIcon fontSize="small" sx={{ color: '#94A3B8' }} />
+                                        </InputAdornment>
+                                    )
+                                }}
+                            />
+
+                            <TextField
+                                margin="dense"
+                                required
+                                fullWidth
+                                id="auth-password"
+                                name="password"
+                                label="Password"
+                                type={showPassword ? 'text' : 'password'}
+                                autoComplete={formState === 0 ? 'current-password' : 'new-password'}
+                                value={password}
+                                helperText={formState === 1 ? 'Minimum 6 characters' : ''}
+                                onChange={(e) => {
+                                    setPassword(e.target.value);
+                                    if (error) setError('');
+                                }}
+                                InputProps={{
+                                    startAdornment: (
+                                        <InputAdornment position="start">
+                                            <LockOutlinedIcon fontSize="small" sx={{ color: '#94A3B8' }} />
+                                        </InputAdornment>
+                                    ),
+                                    endAdornment: (
+                                        <InputAdornment position="end">
+                                            <IconButton
+                                                type="button"
+                                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                                aria-pressed={showPassword}
+                                                onClick={() => setShowPassword((prev) => !prev)}
+                                                edge="end"
+                                                size="small"
+                                            >
+                                                {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                                            </IconButton>
+                                        </InputAdornment>
+                                    )
+                                }}
+                            />
+
+                            {error && (
+                                <Alert severity="error" role="alert" sx={{ mt: 2 }}>
+                                    {error}
+                                </Alert>
+                            )}
+
+                            <Button
+                                type="submit"
+                                fullWidth
+                                variant="contained"
+                                color="primary"
+                                disabled={submitting}
+                                endIcon={!submitting ? <ArrowForwardIcon fontSize="small" /> : undefined}
+                                sx={{ mt: 2.75, mb: 2, minHeight: 46, fontSize: '0.96rem' }}
+                            >
+                                {submitting ? (
+                                    <CircularProgress size={22} color="inherit" />
+                                ) : formState === 0 ? (
+                                    'Sign In'
+                                ) : (
+                                    'Create Account'
+                                )}
+                            </Button>
+
+                            <Divider sx={{ my: 2 }}>
+                                <Typography variant="caption" sx={{ color: '#94A3B8' }}>
+                                    {formState === 0 ? 'New to CONFERA?' : 'Already registered?'}
+                                </Typography>
+                            </Divider>
+
+                            <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                                <Button
+                                    type="button"
+                                    size="small"
+                                    onClick={() => switchMode(formState === 0 ? 1 : 0)}
+                                    sx={{ color: '#2563EB', fontWeight: 700, minHeight: 34 }}
+                                >
+                                    {formState === 0 ? 'Create an account' : 'Sign in instead'}
+                                </Button>
+                                <Button
+                                    component={RouterLink}
+                                    to="/"
+                                    size="small"
+                                    sx={{ color: '#64748B', minHeight: 32 }}
+                                >
+                                    Back to CONFERA Home
+                                </Button>
+                            </Box>
+                        </Box>
+                    </Box>
+                </ThemeProvider>
+            </Box>
 
             <Snackbar
                 open={open}
@@ -321,6 +335,6 @@ export default function Authentication() {
                 onClose={() => setOpen(false)}
                 message={message}
             />
-        </Grid>
+        </Box>
     );
 }

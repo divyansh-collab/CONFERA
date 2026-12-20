@@ -3,7 +3,10 @@
     height: 100vh;
     height: 100dvh;
     width: 100%;
-    background: #0B1120;
+    background-color: #050918;
+    background-image:
+        radial-gradient(ellipse 55% 50% at 85% 10%, rgba(79, 70, 229, 0.2), transparent 65%),
+        radial-gradient(ellipse 50% 45% at 12% 92%, rgba(37, 99, 235, 0.16), transparent 65%);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -13,11 +16,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 16px;
-    min-height: 54px;
-    background: rgba(15, 23, 42, 0.95);
+    padding: 8px 18px;
+    min-height: 58px;
+    background: rgba(8, 13, 34, 0.88);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     color: #F8FAFC;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    border-bottom: 1px solid rgba(148, 163, 255, 0.14);
     gap: 10px;
     z-index: 3;
     flex-shrink: 0;
@@ -29,7 +34,7 @@
     min-height: 0;
     display: flex;
     overflow: hidden;
-    padding: 12px;
+    padding: 14px;
     gap: 14px;
 }
 
@@ -37,36 +42,42 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 14px;
     align-content: center;
     overflow-y: auto;
-    padding-bottom: 84px;
+    padding-bottom: 88px;
 }
 
 .conferenceView[data-count='1'] {
-    grid-template-columns: minmax(0, 960px);
+    grid-template-columns: minmax(0, 980px);
     justify-content: center;
     align-content: center;
 }
 
+.conferenceView[data-count='2'],
+.conferenceView[data-count='3'],
+.conferenceView[data-count='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .videoTile {
     position: relative;
-    background: #111827;
-    border-radius: 14px;
+    background: #0D1533;
+    border-radius: 16px;
     overflow: hidden;
     aspect-ratio: 16 / 9;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2px solid rgba(148, 163, 184, 0.22);
-    box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45);
+    border: 1.5px solid rgba(148, 163, 255, 0.18);
+    box-shadow: 0 14px 36px rgba(2, 6, 23, 0.55);
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .videoTileSpeaking {
-    border-color: #38BDF8;
-    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.3), 0 12px 30px rgba(2, 6, 23, 0.55);
+    border-color: #3B82F6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.42), 0 14px 40px rgba(37, 99, 235, 0.3);
 }
 
 .videoTile video {
@@ -80,7 +91,7 @@
 
 .tileFitContain {
     object-fit: contain;
-    background: #020617;
+    background: #030712;
 }
 
 .localVideoMirrored {
@@ -90,7 +101,7 @@
 .avatarFallbackOverlay {
     position: absolute;
     inset: 0;
-    background: radial-gradient(circle at 50% 35%, #1E293B 0%, #0F172A 100%);
+    background: radial-gradient(circle at 50% 35%, #1E2759 0%, #090F28 100%);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -110,40 +121,42 @@
 
 .tileLabel {
     position: absolute;
-    left: 10px;
-    bottom: 10px;
-    background: rgba(15, 23, 42, 0.84);
-    backdrop-filter: blur(8px);
+    left: 12px;
+    bottom: 12px;
+    background: rgba(6, 11, 29, 0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     color: #F8FAFC;
-    padding: 4px 10px;
-    border-radius: 8px;
+    padding: 5px 11px;
+    border-radius: 10px;
     font-size: 0.78rem;
     font-weight: 600;
-    border: 1px solid rgba(148, 163, 184, 0.2);
+    border: 1px solid rgba(148, 163, 255, 0.22);
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    max-width: calc(100% - 20px);
+    max-width: calc(100% - 24px);
     z-index: 2;
 }
 
 .meetUserVideoWrap {
     position: absolute;
-    bottom: 88px;
-    left: 20px;
-    width: 224px;
+    bottom: 92px;
+    left: 22px;
+    width: 226px;
     aspect-ratio: 16 / 9;
-    border-radius: 14px;
+    border-radius: 15px;
     overflow: hidden;
-    border: 2px solid rgba(148, 163, 184, 0.45);
-    background: #0F172A;
-    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.6);
+    border: 1.5px solid rgba(148, 163, 255, 0.4);
+    background: #0B122E;
+    box-shadow: 0 16px 38px rgba(2, 6, 23, 0.68);
     z-index: 4;
-    transition: border-color 0.2s ease;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .meetUserVideoWrapSpeaking {
-    border-color: #38BDF8;
+    border-color: #3B82F6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.4), 0 16px 38px rgba(37, 99, 235, 0.3);
 }
 
 .meetUserVideo {
@@ -156,12 +169,13 @@
     position: absolute;
     left: 8px;
     bottom: 8px;
-    background: rgba(15, 23, 42, 0.84);
+    background: rgba(6, 11, 29, 0.8);
     color: #F8FAFC;
     padding: 2px 8px;
     border-radius: 6px;
     font-size: 0.72rem;
     font-weight: 600;
+    border: 1px solid rgba(148, 163, 255, 0.16);
     z-index: 2;
 }
 
@@ -172,7 +186,7 @@
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    background: rgba(220, 38, 38, 0.92);
+    background: rgba(239, 68, 68, 0.92);
     color: #FFFFFF;
     display: flex;
     align-items: center;
@@ -199,72 +213,86 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    padding: 6px 12px;
+    padding: 6px 14px;
     border-radius: 999px;
-    background: rgba(15, 23, 42, 0.94);
-    border: 1px solid rgba(56, 189, 248, 0.45);
+    background: rgba(11, 18, 46, 0.92);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(96, 165, 250, 0.5);
     color: #F8FAFC;
     font-size: 0.8rem;
-    box-shadow: 0 10px 28px rgba(2, 6, 23, 0.55);
+    box-shadow: 0 12px 30px rgba(2, 6, 23, 0.65);
 }
 
 .captionOverlay {
     pointer-events: none;
     max-width: min(640px, 92vw);
-    padding: 6px 14px;
-    border-radius: 10px;
-    background: rgba(2, 6, 23, 0.82);
+    padding: 7px 15px;
+    border-radius: 12px;
+    background: rgba(5, 9, 24, 0.86);
+    backdrop-filter: blur(10px);
     color: #F8FAFC;
     font-size: 0.85rem;
     text-align: center;
-    border: 1px solid rgba(148, 163, 184, 0.22);
+    border: 1px solid rgba(148, 163, 255, 0.22);
 }
 
 .buttonContainers {
     pointer-events: auto;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 7px 12px;
-    background: rgba(15, 23, 42, 0.92);
-    backdrop-filter: blur(14px);
-    border: 1px solid rgba(148, 163, 184, 0.24);
+    gap: 9px;
+    padding: 8px 14px;
+    background: rgba(10, 16, 40, 0.86);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(148, 163, 255, 0.22);
     border-radius: 999px;
-    box-shadow: 0 14px 36px rgba(2, 6, 23, 0.65);
+    box-shadow: 0 18px 44px rgba(2, 6, 23, 0.72), 0 0 28px rgba(37, 99, 235, 0.14);
 }
 
 .controlBtn {
     width: 44px !important;
     height: 44px !important;
-    background: #1E293B !important;
-    border: 1px solid rgba(148, 163, 184, 0.2) !important;
+    background: rgba(30, 41, 82, 0.88) !important;
+    border: 1px solid rgba(148, 163, 255, 0.2) !important;
+    transition: background-color 0.18s ease, transform 0.15s ease !important;
+}
+
+.controlBtn:hover {
+    background: rgba(45, 62, 122, 0.96) !important;
+    transform: translateY(-1px);
 }
 
 .controlBtnMuted {
     width: 44px !important;
     height: 44px !important;
-    background: rgba(220, 38, 38, 0.22) !important;
-    border: 1px solid rgba(248, 113, 113, 0.45) !important;
+    background: rgba(239, 68, 68, 0.24) !important;
+    border: 1px solid rgba(248, 113, 113, 0.5) !important;
 }
 
 .endCallBtn {
     height: 44px !important;
     border-radius: 999px !important;
-    background: #DC2626 !important;
-    padding-inline: 16px !important;
+    background: linear-gradient(135deg, #EF4444 0%, #DC2626 100%) !important;
+    padding-inline: 18px !important;
+    box-shadow: 0 8px 20px rgba(220, 38, 38, 0.35) !important;
 }
 
+/* Dark Glass Right Drawer matching mockup */
 .chatRoom {
     width: 360px;
     max-width: 92vw;
-    height: calc(100% - 76px);
-    background: #FFFFFF;
-    border-radius: 14px;
-    border: 1px solid #E2E8F0;
+    height: calc(100% - 78px);
+    background: rgba(11, 18, 44, 0.92);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-radius: 18px;
+    border: 1px solid rgba(148, 163, 255, 0.2);
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    box-shadow: 0 20px 44px rgba(2, 6, 23, 0.45);
+    color: #F8FAFC;
+    box-shadow: 0 24px 52px rgba(2, 6, 23, 0.65);
     z-index: 6;
 }
 
@@ -289,21 +317,24 @@
     display: flex;
     gap: 8px;
     padding-top: 10px;
-    border-top: 1px solid #E2E8F0;
+    border-top: 1px solid rgba(148, 163, 255, 0.14);
 }
 
 @media (max-width: 768px) {
     .topBar {
         padding: 8px 12px;
-        min-height: 50px;
+        min-height: 52px;
     }
 
     .mainStage {
         padding: 8px;
     }
 
-    .conferenceView {
-        padding-bottom: 76px;
+    .conferenceView,
+    .conferenceView[data-count='2'],
+    .conferenceView[data-count='3'],
+    .conferenceView[data-count='4'] {
+        padding-bottom: 78px;
         align-content: stretch;
         grid-template-columns: 1fr;
     }
@@ -331,7 +362,7 @@
     .meetUserVideoWrap {
         left: auto;
         right: 14px;
-        bottom: 84px;
+        bottom: 86px;
         width: 106px;
         aspect-ratio: 3 / 4;
     }
@@ -371,7 +402,7 @@
         left: 8px;
         right: 8px;
         top: 60px;
-        bottom: 76px;
+        bottom: 78px;
         width: auto;
         max-width: none;
         height: auto;

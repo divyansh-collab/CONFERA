@@ -4,31 +4,25 @@ import {
     Alert,
     Box,
     Button,
-    Card,
-    CardActions,
-    CardContent,
     Chip,
     CircularProgress,
-    Container,
     Dialog,
     DialogActions,
     DialogContent,
     DialogTitle,
     Divider,
     Grid,
-    InputAdornment,
     Snackbar,
     Stack,
-    TextField,
     Typography
 } from '@mui/material';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import SearchIcon from '@mui/icons-material/Search';
 import VideoCallIcon from '@mui/icons-material/VideoCall';
+import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined';
 import { AuthContext } from '../contexts/AuthContext';
 import withAuth from '../utils/withAuth';
-import WorkspaceHeader from '../components/WorkspaceHeader';
+import WorkspaceShell from '../components/WorkspaceShell';
 import '../App.css';
 
 function History() {
@@ -86,7 +80,7 @@ function History() {
         try {
             await navigator.clipboard.writeText(code);
             setCopiedCode(`Copied "${code}"`);
-        } catch (err) {
+        } catch {
             setCopiedCode(`Code: ${code}`);
         }
     };
@@ -128,130 +122,129 @@ function History() {
     );
 
     return (
-        <Box className="workspaceShell">
-            <WorkspaceHeader />
+        <WorkspaceShell
+            searchValue={filter}
+            onSearchChange={setFilter}
+            searchPlaceholder="Search meeting code..."
+        >
+            <Box sx={{ mb: 3.5 }}>
+                <Typography variant="overline" sx={{ color: '#60A5FA', fontWeight: 700, letterSpacing: '0.12em' }}>
+                    ACTIVITY & AI ARCHIVE
+                </Typography>
+                <Typography variant="h4" sx={{ color: '#FFFFFF', fontWeight: 800, mt: 0.25 }}>
+                    Meeting History & AI Notes
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#94A3B8', mt: 0.5 }}>
+                    Rejoin previous rooms or open Gemini executive briefs, key decisions, and action items.
+                </Typography>
+            </Box>
 
-            <Container maxWidth="lg" sx={{ py: { xs: 4, md: 5 } }}>
-                <Box
-                    sx={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: { xs: 'stretch', sm: 'center' },
-                        flexDirection: { xs: 'column', sm: 'row' },
-                        gap: 2,
-                        mb: 3.5
-                    }}
-                >
-                    <div>
-                        <Typography variant="overline" sx={{ color: '#0369A1', fontWeight: 700, letterSpacing: '0.08em' }}>
-                            ACTIVITY & AI ARCHIVE
-                        </Typography>
-                        <Typography variant="h4" sx={{ color: '#0F172A' }}>
-                            Meeting History
-                        </Typography>
-                    </div>
-
-                    <search>
-                        <TextField
-                            size="small"
-                            id="history-search"
-                            label="Search meeting code"
-                            value={filter}
-                            onChange={(e) => setFilter(e.target.value)}
-                            sx={{ minWidth: { xs: '100%', sm: 260 }, bgcolor: '#FFFFFF' }}
-                            InputProps={{
-                                startAdornment: (
-                                    <InputAdornment position="start">
-                                        <SearchIcon fontSize="small" />
-                                    </InputAdornment>
-                                )
-                            }}
-                        />
-                    </search>
+            {loading ? (
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+                    <CircularProgress color="secondary" />
                 </Box>
-
-                {loading ? (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-                        <CircularProgress />
-                    </Box>
-                ) : error ? (
-                    <Alert severity="error">{error}</Alert>
-                ) : filteredMeetings.length === 0 ? (
-                    <Alert severity="info">
+            ) : error ? (
+                <Alert severity="error">{error}</Alert>
+            ) : filteredMeetings.length === 0 ? (
+                <Box className="conferaGlassCard" sx={{ p: 5, textAlign: 'center' }}>
+                    <Typography variant="body1" sx={{ color: '#CBD5E1', mb: 1 }}>
                         {meetings.length === 0
                             ? "You haven't joined or hosted any CONFERA meetings yet."
                             : 'No meetings match your search filter.'}
-                    </Alert>
-                ) : (
-                    <Grid container spacing={2.5}>
-                        {filteredMeetings.map((e, i) => (
-                            <Grid item xs={12} sm={6} md={4} key={e._id || `${e.meetingCode}-${i}`}>
-                                <Card
-                                    variant="outlined"
-                                    sx={{
-                                        height: '100%',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        justifyContent: 'space-between',
-                                        borderRadius: 3
-                                    }}
-                                >
-                                    <CardContent>
-                                        <Typography variant="caption" sx={{ color: '#0369A1', fontWeight: 700 }}>
-                                            MEETING CODE
-                                        </Typography>
-                                        <Typography variant="h6" sx={{ color: '#0F172A', mb: 1, wordBreak: 'break-word' }}>
-                                            {e.meetingCode}
-                                        </Typography>
-                                        <Typography variant="body2" color="text.secondary">
-                                            {formatDate(e.date)}
-                                        </Typography>
-                                    </CardContent>
-                                    <CardActions sx={{ px: 2, pb: 2, justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+                    </Typography>
+                    <Button variant="contained" color="primary" sx={{ mt: 2, borderRadius: 999 }} onClick={() => routeTo('/home')}>
+                        Go to Dashboard
+                    </Button>
+                </Box>
+            ) : (
+                <Grid container spacing={2.5}>
+                    {filteredMeetings.map((e, i) => (
+                        <Grid item xs={12} sm={6} md={4} key={e._id || `${e.meetingCode}-${i}`}>
+                            <Box
+                                className="conferaGlassCard"
+                                sx={{
+                                    height: '100%',
+                                    p: 2.5,
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    justifyContent: 'space-between',
+                                    gap: 2.5
+                                }}
+                            >
+                                <Box>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
+                                        <Box
+                                            sx={{
+                                                width: 40,
+                                                height: 40,
+                                                borderRadius: 2.5,
+                                                bgcolor: 'rgba(59, 130, 246, 0.16)',
+                                                border: '1px solid rgba(96, 165, 250, 0.28)',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                color: '#60A5FA'
+                                            }}
+                                        >
+                                            <VideocamOutlinedIcon fontSize="small" />
+                                        </Box>
                                         <Button
                                             size="small"
                                             startIcon={<ContentCopyIcon fontSize="small" />}
                                             onClick={() => handleCopy(e.meetingCode)}
+                                            sx={{ color: '#94A3B8', minHeight: 30 }}
                                         >
                                             Copy
                                         </Button>
-                                        <Stack direction="row" spacing={1}>
-                                            <Button
-                                                size="small"
-                                                variant="outlined"
-                                                color="secondary"
-                                                startIcon={<AutoAwesomeIcon fontSize="small" />}
-                                                onClick={() => handleOpenAiNotes(e.meetingCode)}
-                                            >
-                                                AI Notes
-                                            </Button>
-                                            <Button
-                                                size="small"
-                                                variant="contained"
-                                                color="secondary"
-                                                startIcon={<VideoCallIcon />}
-                                                onClick={() => routeTo(`/${e.meetingCode}`)}
-                                            >
-                                                Rejoin
-                                            </Button>
-                                        </Stack>
-                                    </CardActions>
-                                </Card>
-                            </Grid>
-                        ))}
-                    </Grid>
-                )}
-            </Container>
+                                    </Box>
+                                    <Typography variant="caption" sx={{ color: '#818CF8', fontWeight: 700, letterSpacing: '0.06em' }}>
+                                        MEETING CODE
+                                    </Typography>
+                                    <Typography variant="h6" sx={{ color: '#FFFFFF', fontWeight: 700, mb: 0.5, wordBreak: 'break-word' }}>
+                                        {e.meetingCode}
+                                    </Typography>
+                                    <Typography variant="body2" sx={{ color: '#94A3B8' }}>
+                                        {formatDate(e.date)}
+                                    </Typography>
+                                </Box>
+
+                                <Stack direction="row" spacing={1.25}>
+                                    <Button
+                                        size="small"
+                                        fullWidth
+                                        variant="outlined"
+                                        startIcon={<AutoAwesomeIcon fontSize="small" />}
+                                        onClick={() => handleOpenAiNotes(e.meetingCode)}
+                                        sx={{ color: '#C4B5FD', borderColor: 'rgba(167,139,250,0.34)' }}
+                                    >
+                                        AI Notes
+                                    </Button>
+                                    <Button
+                                        size="small"
+                                        fullWidth
+                                        variant="contained"
+                                        color="primary"
+                                        startIcon={<VideoCallIcon fontSize="small" />}
+                                        onClick={() => routeTo(`/${e.meetingCode}`)}
+                                    >
+                                        Rejoin
+                                    </Button>
+                                </Stack>
+                            </Box>
+                        </Grid>
+                    ))}
+                </Grid>
+            )}
 
             <Dialog open={notesDialogOpen} onClose={() => setNotesDialogOpen(false)} fullWidth maxWidth="sm">
-                <DialogTitle sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <AutoAwesomeIcon color="secondary" fontSize="small" />
+                <DialogTitle sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1, color: '#FFFFFF' }}>
+                    <AutoAwesomeIcon sx={{ color: '#818CF8' }} fontSize="small" />
                     <span>AI Notes · {notesData?.meetingCode}</span>
                 </DialogTitle>
-                <DialogContent dividers>
+                <DialogContent dividers sx={{ borderColor: 'rgba(148,163,255,0.16)' }}>
                     {notesLoading ? (
                         <Box sx={{ display: 'flex', justifyContent: 'center', py: 5 }}>
-                            <CircularProgress />
+                            <CircularProgress color="secondary" />
                         </Box>
                     ) : (
                         <Stack spacing={2.5}>
@@ -262,28 +255,37 @@ function History() {
                                     {notesData.aiSummary.topics?.length > 0 && (
                                         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                                             {notesData.aiSummary.topics.map((t) => (
-                                                <Chip key={t} label={t} size="small" color="secondary" variant="outlined" />
+                                                <Chip
+                                                    key={t}
+                                                    label={t}
+                                                    size="small"
+                                                    sx={{
+                                                        bgcolor: 'rgba(99,102,241,0.2)',
+                                                        color: '#C7D2FE',
+                                                        border: '1px solid rgba(129,140,248,0.35)'
+                                                    }}
+                                                />
                                             ))}
                                         </Stack>
                                     )}
 
                                     <Box>
-                                        <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                                        <Typography variant="subtitle2" fontWeight={700} color="#F8FAFC" gutterBottom>
                                             Executive Summary
                                         </Typography>
-                                        <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.65 }}>
+                                        <Typography variant="body2" sx={{ color: '#CBD5E1', lineHeight: 1.65 }}>
                                             {notesData.aiSummary.overview}
                                         </Typography>
                                     </Box>
 
                                     {notesData.aiSummary.keyDecisions?.length > 0 && (
                                         <Box>
-                                            <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                                            <Typography variant="subtitle2" fontWeight={700} color="#F8FAFC" gutterBottom>
                                                 Key Decisions
                                             </Typography>
                                             <Stack spacing={0.75}>
                                                 {notesData.aiSummary.keyDecisions.map((d, idx) => (
-                                                    <Typography key={idx} variant="body2" color="text.secondary">
+                                                    <Typography key={idx} variant="body2" sx={{ color: '#CBD5E1' }}>
                                                         • {d}
                                                     </Typography>
                                                 ))}
@@ -293,7 +295,7 @@ function History() {
 
                                     {notesData.aiSummary.actionItems?.length > 0 && (
                                         <Box>
-                                            <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                                            <Typography variant="subtitle2" fontWeight={700} color="#F8FAFC" gutterBottom>
                                                 Action Items
                                             </Typography>
                                             <Stack spacing={1}>
@@ -301,10 +303,10 @@ function History() {
                                                     <Box
                                                         key={idx}
                                                         sx={{
-                                                            p: 1.25,
-                                                            borderRadius: 2,
-                                                            bgcolor: '#F8FAFC',
-                                                            border: '1px solid #E2E8F0',
+                                                            p: 1.5,
+                                                            borderRadius: 2.5,
+                                                            bgcolor: 'rgba(7, 12, 31, 0.72)',
+                                                            border: '1px solid rgba(148, 163, 255, 0.16)',
                                                             display: 'flex',
                                                             justifyContent: 'space-between',
                                                             alignItems: 'center',
@@ -312,10 +314,10 @@ function History() {
                                                         }}
                                                     >
                                                         <div>
-                                                            <Typography variant="body2" fontWeight={600}>
+                                                            <Typography variant="body2" fontWeight={600} sx={{ color: '#F8FAFC' }}>
                                                                 {item.task}
                                                             </Typography>
-                                                            <Typography variant="caption" color="text.secondary">
+                                                            <Typography variant="caption" sx={{ color: '#94A3B8' }}>
                                                                 Owner: {item.owner}
                                                             </Typography>
                                                         </div>
@@ -341,7 +343,7 @@ function History() {
                                     severity="info"
                                     action={
                                         <Button
-                                            color="secondary"
+                                            color="inherit"
                                             size="small"
                                             disabled={generatingSummary}
                                             onClick={handleGenerateNotesFromHistory}
@@ -362,13 +364,22 @@ function History() {
                                 <>
                                     <Divider />
                                     <Box>
-                                        <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                                        <Typography variant="subtitle2" fontWeight={700} color="#F8FAFC" gutterBottom>
                                             Captured Transcript & Chat ({notesData.transcript.length})
                                         </Typography>
-                                        <Box sx={{ maxHeight: 200, overflowY: 'auto', bgcolor: '#F8FAFC', p: 1.5, borderRadius: 2 }}>
+                                        <Box
+                                            sx={{
+                                                maxHeight: 200,
+                                                overflowY: 'auto',
+                                                bgcolor: 'rgba(7, 12, 31, 0.72)',
+                                                border: '1px solid rgba(148,163,255,0.14)',
+                                                p: 1.5,
+                                                borderRadius: 2
+                                            }}
+                                        >
                                             {notesData.transcript.map((line, idx) => (
-                                                <Typography key={idx} variant="caption" display="block" sx={{ mb: 0.75 }}>
-                                                    <strong>{line.speaker}</strong> ({line.source}): {line.text}
+                                                <Typography key={idx} variant="caption" display="block" sx={{ mb: 0.75, color: '#CBD5E1' }}>
+                                                    <strong style={{ color: '#93C5FD' }}>{line.speaker}</strong> ({line.source}): {line.text}
                                                 </Typography>
                                             ))}
                                         </Box>
@@ -381,6 +392,7 @@ function History() {
                 <DialogActions sx={{ px: 3, py: 1.75 }}>
                     {notesData?.aiSummary && notesData?.transcript?.length > 0 && (
                         <Button
+                            variant="contained"
                             color="secondary"
                             startIcon={<AutoAwesomeIcon />}
                             disabled={generatingSummary}
@@ -389,7 +401,9 @@ function History() {
                             {generatingSummary ? 'Refreshing...' : 'Regenerate Brief'}
                         </Button>
                     )}
-                    <Button onClick={() => setNotesDialogOpen(false)}>Close</Button>
+                    <Button onClick={() => setNotesDialogOpen(false)} sx={{ color: '#CBD5E1' }}>
+                        Close
+                    </Button>
                 </DialogActions>
             </Dialog>
 
@@ -399,7 +413,7 @@ function History() {
                 onClose={() => setCopiedCode('')}
                 message={copiedCode}
             />
-        </Box>
+        </WorkspaceShell>
     );
 }
 

@@ -1,80 +1,321 @@
+/* ===== CONFERA Midnight Navy + Electric Blue/Violet Design System ===== */
+
 .conferaHeroShell {
+  position: relative;
   min-height: 100vh;
-  background-color: #0F172A;
+  background-color: #050918;
   background-image:
-    radial-gradient(circle at 82% 18%, rgba(3, 105, 161, 0.28), transparent 45%),
-    radial-gradient(circle at 12% 85%, rgba(14, 165, 233, 0.14), transparent 40%),
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: auto, auto, 48px 48px, 48px 48px;
-  color: #FFFFFF;
+    radial-gradient(ellipse 60% 55% at 78% 36%, rgba(59, 130, 246, 0.24), transparent 70%),
+    radial-gradient(ellipse 55% 50% at 92% 85%, rgba(124, 58, 237, 0.38), transparent 65%),
+    radial-gradient(ellipse 50% 45% at 14% 90%, rgba(37, 99, 235, 0.28), transparent 65%),
+    radial-gradient(ellipse 40% 35% at 22% 14%, rgba(79, 70, 229, 0.2), transparent 65%),
+    linear-gradient(160deg, #040715 0%, #070d25 48%, #0d1236 100%);
+  color: #F8FAFC;
+  overflow: hidden;
+}
+
+.conferaHeroWaveSvg {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  width: 100%;
+  height: auto;
+  min-height: 180px;
+  pointer-events: none;
+  opacity: 0.72;
+  z-index: 0;
 }
 
 .conferaNavbar {
   position: sticky;
   top: 0;
-  z-index: 20;
-  backdrop-filter: blur(12px);
-  background: rgba(15, 23, 42, 0.88);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  z-index: 30;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  background: rgba(5, 9, 24, 0.62);
+  border-bottom: 1px solid rgba(148, 163, 255, 0.12);
 }
 
-.conferaPreviewCard {
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 16px;
-  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+.conferaGradientText {
+  background: linear-gradient(95deg, #3B82F6 0%, #60A5FA 38%, #818CF8 72%, #A78BFA 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.conferaHeroImageWrap {
+  position: relative;
+  border-radius: 22px;
+  padding: 6px;
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.45), rgba(124, 58, 237, 0.35), rgba(15, 23, 52, 0.2));
+  box-shadow:
+    0 30px 80px rgba(2, 6, 23, 0.78),
+    0 0 60px rgba(79, 70, 229, 0.28);
+  transform: perspective(1200px) rotateY(-5deg) rotateX(2deg);
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+.conferaHeroImageWrap:hover {
+  transform: perspective(1200px) rotateY(-1deg) rotateX(0deg);
+  box-shadow:
+    0 34px 90px rgba(2, 6, 23, 0.85),
+    0 0 72px rgba(96, 165, 250, 0.34);
+}
+
+.conferaHeroImageInner {
+  border-radius: 17px;
   overflow: hidden;
+  background: #060A1F;
+  position: relative;
 }
 
-.conferaPreviewTile {
-  background: #1E293B;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  border-radius: 10px;
-  padding: 18px 14px;
+.conferaHeroImageInner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+.conferaTrustPill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 82px;
+  text-align: center;
+}
+
+.conferaTrustIconCircle {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 52, 0.72);
+  border: 1px solid rgba(148, 163, 255, 0.22);
+  color: #60A5FA;
+  box-shadow: 0 8px 22px rgba(2, 6, 23, 0.4);
+}
+
+.conferaGlassCard {
+  background: rgba(13, 21, 50, 0.76);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 255, 0.16);
+  border-radius: 18px;
+  box-shadow: 0 18px 46px rgba(2, 6, 23, 0.42);
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.conferaGlassCard:hover {
+  border-color: rgba(96, 165, 250, 0.38);
+}
+
+.conferaFeatureCard {
+  background: rgba(13, 21, 50, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 255, 0.15);
+  border-radius: 18px;
+  padding: 28px;
+  height: 100%;
+  transition: border-color 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.conferaFeatureCard:hover {
+  border-color: rgba(96, 165, 250, 0.42);
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px rgba(37, 99, 235, 0.18);
+}
+
+/* ===== Dashboard / History Sidebar Shell ===== */
+
+.workspaceShell {
+  min-height: 100vh;
+  display: flex;
+  background-color: #050918;
+  background-image:
+    radial-gradient(ellipse 48% 45% at 90% 8%, rgba(79, 70, 229, 0.22), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 15% 95%, rgba(37, 99, 235, 0.14), transparent 70%);
+  color: #F8FAFC;
+}
+
+.workspaceSidebar {
+  width: 248px;
+  flex-shrink: 0;
+  background: rgba(8, 14, 34, 0.94);
+  border-right: 1px solid rgba(148, 163, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  padding: 22px 16px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.workspaceMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspaceTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 28px;
+  border-bottom: 1px solid rgba(148, 163, 255, 0.1);
+  background: rgba(5, 9, 24, 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  position: sticky;
+  top: 0;
+  z-index: 15;
+}
+
+.workspaceWelcomeBanner {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  background: linear-gradient(120deg, #101A4A 0%, #1E2772 52%, #4C24C9 100%);
+  box-shadow: 0 22px 52px rgba(37, 30, 120, 0.38);
+}
+
+.workspaceQuickAction {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 112px;
+  gap: 10px;
+  padding: 18px 10px;
+  border-radius: 16px;
+  background: rgba(17, 25, 62, 0.78);
+  border: 1px solid rgba(148, 163, 255, 0.14);
+  color: #E2E8F0;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  text-align: center;
+  width: 100%;
+  font-family: inherit;
 }
 
-.conferaPreviewTileActive {
-  border-color: #38BDF8;
-  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+.workspaceQuickAction:hover {
+  transform: translateY(-2px);
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(30, 42, 98, 0.9);
+  box-shadow: 0 12px 26px rgba(37, 99, 235, 0.22);
 }
 
-.conferaFeatureCard {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 14px;
-  padding: 28px;
-  height: 100%;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.conferaFeatureCard:hover {
-  border-color: #94A3B8;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06);
-}
-
-.workspaceShell {
-  min-height: 100vh;
-  background-color: #F8FAFC;
+.workspaceQuoteCard {
+  border-radius: 18px;
+  padding: 20px;
+  background: linear-gradient(135deg, rgba(37, 50, 130, 0.68) 0%, rgba(109, 40, 217, 0.55) 100%);
+  border: 1px solid rgba(167, 139, 250, 0.28);
+  text-align: center;
 }
 
 .workspaceHeader {
-  background: #FFFFFF;
-  border-bottom: 1px solid #E2E8F0;
+  background: rgba(8, 14, 34, 0.92);
+  border-bottom: 1px solid rgba(148, 163, 255, 0.12);
+}
+
+/* ===== Auth Split-Card Modal ===== */
+
+.authOuterStage {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background-color: #050918;
+  background-image:
+    radial-gradient(ellipse 55% 50% at 20% 25%, rgba(37, 99, 235, 0.25), transparent 65%),
+    radial-gradient(ellipse 50% 45% at 80% 80%, rgba(124, 58, 237, 0.28), transparent 65%),
+    linear-gradient(145deg, #040716 0%, #09102d 55%, #0c1235 100%);
+}
+
+.authSplitCard {
+  width: 100%;
+  max-width: 960px;
+  border-radius: 26px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 255, 0.2);
+  box-shadow:
+    0 32px 90px rgba(2, 6, 23, 0.78),
+    0 0 60px rgba(59, 130, 246, 0.18);
+  display: grid;
+  grid-template-columns: 1.02fr 1fr;
 }
 
 .authBrandingPanel {
-  background-color: #0F172A;
-  background-image:
-    radial-gradient(circle at 80% 20%, rgba(3, 105, 161, 0.34), transparent 50%),
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: auto, 44px 44px, 44px 44px;
+  position: relative;
+  background-color: #060b24;
+  background-size: cover;
+  background-position: center bottom;
   color: #FFFFFF;
+  min-height: 580px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 36px;
+  overflow: hidden;
+}
+
+.authBrandingPanel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 11, 36, 0.78) 0%,
+    rgba(6, 11, 36, 0.26) 52%,
+    rgba(6, 11, 36, 0.36) 100%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.authBrandingPanel > * {
+  position: relative;
+  z-index: 1;
+}
+
+.authWhitePanel {
+  background: #FFFFFF;
+  color: #0F172A;
+  padding: 40px 42px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+@media (max-width: 900px) {
+  .workspaceSidebar {
+    display: none;
+  }
+
+  .workspaceTopBar {
+    padding: 12px 16px;
+  }
+
+  .authSplitCard {
+    grid-template-columns: 1fr;
+    max-width: 460px;
+  }
+
+  .authBrandingPanel {
+    display: none;
+  }
+
+  .authWhitePanel {
+    padding: 30px 24px;
+  }
+
+  .conferaHeroImageWrap {
+    transform: none;
+  }
 }

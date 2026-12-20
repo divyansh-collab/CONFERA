@@ -1323,15 +1323,15 @@ export default function VideoMeetComponent() {
 
     if (!isValidCode) {
         return (
-            <Box sx={{ minHeight: '100vh', bgcolor: '#F8FAFC', py: 8 }}>
+            <Box className="authOuterStage" sx={{ flexDirection: 'column', gap: 2 }}>
                 <Container maxWidth="sm">
                     <Box sx={{ mb: 4 }}>
-                        <ConferaLogo />
+                        <ConferaLogo variant="light" />
                     </Box>
                     <Alert severity="error" sx={{ mb: 3 }}>
                         Invalid meeting code in URL. Meeting codes must be 3-64 characters using letters, numbers, &apos;-&apos; or &apos;_&apos;.
                     </Alert>
-                    <Button variant="contained" color="secondary" onClick={() => navigate(userData ? '/home' : '/')}>
+                    <Button variant="contained" color="primary" onClick={() => navigate(userData ? '/home' : '/')}>
                         Return to CONFERA
                     </Button>
                 </Container>
@@ -1348,11 +1348,26 @@ export default function VideoMeetComponent() {
     return (
         <div>
             {askForUsername ? (
-                <Box sx={{ minHeight: '100vh', bgcolor: '#F8FAFC' }}>
-                    <Box sx={{ bgcolor: '#FFFFFF', borderBottom: '1px solid #E2E8F0', py: 1.5 }}>
+                <Box
+                    sx={{
+                        minHeight: '100vh',
+                        backgroundColor: '#050918',
+                        backgroundImage:
+                            'radial-gradient(ellipse 55% 50% at 85% 15%, rgba(79,70,229,0.24), transparent 65%), radial-gradient(ellipse 45% 40% at 12% 88%, rgba(37,99,235,0.2), transparent 65%)',
+                        color: '#F8FAFC'
+                    }}
+                >
+                    <Box
+                        sx={{
+                            bgcolor: 'rgba(8, 13, 34, 0.85)',
+                            backdropFilter: 'blur(16px)',
+                            borderBottom: '1px solid rgba(148,163,255,0.14)',
+                            py: 1.5
+                        }}
+                    >
                         <Container maxWidth="lg" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <ConferaLogo size="small" />
-                            <Button size="small" onClick={leaveAndRedirect}>
+                            <ConferaLogo variant="light" size="small" />
+                            <Button size="small" sx={{ color: '#CBD5E1' }} onClick={leaveAndRedirect}>
                                 {userData ? 'Back to Workspace' : 'Back to Home'}
                             </Button>
                         </Container>
@@ -1364,12 +1379,12 @@ export default function VideoMeetComponent() {
                                 <Box
                                     sx={{
                                         position: 'relative',
-                                        borderRadius: 3,
+                                        borderRadius: 4,
                                         overflow: 'hidden',
-                                        bgcolor: '#0F172A',
+                                        bgcolor: '#0B122E',
                                         aspectRatio: '16/9',
-                                        border: '1px solid #CBD5E1',
-                                        boxShadow: '0 20px 44px rgba(15, 23, 42, 0.14)'
+                                        border: '1px solid rgba(148,163,255,0.24)',
+                                        boxShadow: '0 24px 60px rgba(2, 6, 23, 0.65), 0 0 40px rgba(37,99,235,0.16)'
                                     }}
                                 >
                                     <video
@@ -1487,15 +1502,25 @@ export default function VideoMeetComponent() {
                             </Grid>
 
                             <Grid item xs={12} md={5}>
-                                <Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, borderRadius: 3 }}>
+                                <Paper
+                                    variant="outlined"
+                                    sx={{
+                                        p: { xs: 3, sm: 4 },
+                                        borderRadius: 4,
+                                        bgcolor: 'rgba(13, 21, 50, 0.84)',
+                                        backdropFilter: 'blur(18px)',
+                                        borderColor: 'rgba(148, 163, 255, 0.2)',
+                                        boxShadow: '0 24px 56px rgba(2, 6, 23, 0.6)'
+                                    }}
+                                >
                                     {inWaitingRoom ? (
                                         <Box sx={{ textAlign: 'center', py: 2 }}>
                                             <CircularProgress size={36} color="secondary" sx={{ mb: 2 }} />
-                                            <Typography variant="h5" sx={{ color: '#0F172A', mb: 1 }}>
+                                            <Typography variant="h5" sx={{ color: '#FFFFFF', mb: 1 }}>
                                                 In Waiting Room
                                             </Typography>
-                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-                                                Please wait — the host of <strong>{roomInfo?.title || roomCode}</strong> has been notified and will admit you shortly.
+                                            <Typography variant="body2" sx={{ color: '#94A3B8', mb: 3 }}>
+                                                Please wait — the host of <strong style={{ color: '#E2E8F0' }}>{roomInfo?.title || roomCode}</strong> has been notified and will admit you shortly.
                                             </Typography>
                                             <Button variant="outlined" color="error" onClick={leaveAndRedirect}>
                                                 Leave Waiting Room
@@ -1504,7 +1529,11 @@ export default function VideoMeetComponent() {
                                     ) : (
                                         <>
                                             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
-                                                <Chip label={`Room: ${roomCode}`} size="small" sx={{ fontWeight: 700 }} />
+                                                <Chip
+                                                    label={`Room: ${roomCode}`}
+                                                    size="small"
+                                                    sx={{ fontWeight: 700, bgcolor: 'rgba(37,99,235,0.2)', color: '#BFDBFE' }}
+                                                />
                                                 {roomInfo?.isHost && <Chip label="Host Access" size="small" color="secondary" />}
                                                 {roomInfo?.waitingRoom && (
                                                     <Chip icon={<HourglassTopIcon />} label="Waiting Room" size="small" variant="outlined" />
@@ -1512,10 +1541,10 @@ export default function VideoMeetComponent() {
                                                 {roomInfo?.isLocked && <Chip icon={<LockIcon />} label="Locked" size="small" color="error" />}
                                             </Stack>
 
-                                            <Typography variant="h5" sx={{ color: '#0F172A', mb: 0.5 }}>
+                                            <Typography variant="h5" sx={{ color: '#FFFFFF', mb: 0.5 }}>
                                                 {roomInfo?.title || 'Ready to join?'}
                                             </Typography>
-                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                                            <Typography variant="body2" sx={{ color: '#94A3B8', mb: 3 }}>
                                                 {roomInfo?.hostUsername
                                                     ? `Hosted by @${roomInfo.hostUsername} · Check audio and video before entering.`
                                                     : 'Verify your display name and preview before joining the room.'}
@@ -1802,8 +1831,13 @@ export default function VideoMeetComponent() {
                                         if (val === 0) setNewMessages(0);
                                     }}
                                     variant="fullWidth"
-                                    textColor="secondary"
-                                    indicatorColor="secondary"
+                                    textColor="primary"
+                                    indicatorColor="primary"
+                                    sx={{
+                                        borderBottom: '1px solid rgba(148,163,255,0.14)',
+                                        '& .MuiTab-root': { color: '#94A3B8', fontWeight: 600, minHeight: 46 },
+                                        '& .Mui-selected': { color: '#60A5FA !important' }
+                                    }}
                                 >
                                     <Tab label="Chat" />
                                     <Tab label={`People (${participants.length}${waitingQueue.length ? ` · +${waitingQueue.length}` : ''})`} />
@@ -1822,16 +1856,19 @@ export default function VideoMeetComponent() {
                                                             sx={{
                                                                 alignSelf: isMine ? 'flex-end' : 'flex-start',
                                                                 maxWidth: '88%',
-                                                                bgcolor: isMine ? '#E0F2FE' : '#F1F5F9',
+                                                                bgcolor: isMine ? 'rgba(37,99,235,0.34)' : 'rgba(30,41,82,0.72)',
+                                                                border: isMine
+                                                                    ? '1px solid rgba(96,165,250,0.4)'
+                                                                    : '1px solid rgba(148,163,255,0.16)',
                                                                 px: 1.5,
                                                                 py: 1,
-                                                                borderRadius: 2
+                                                                borderRadius: 2.5
                                                             }}
                                                         >
-                                                            <Typography variant="caption" fontWeight={700} color="#0F172A" display="block">
+                                                            <Typography variant="caption" fontWeight={700} sx={{ color: isMine ? '#BFDBFE' : '#93C5FD', display: 'block' }}>
                                                                 {isMine ? 'You' : item.sender} {item.isHost ? '(Host)' : ''}
                                                             </Typography>
-                                                            <Typography variant="body2" sx={{ wordBreak: 'break-word', color: '#1E293B' }}>
+                                                            <Typography variant="body2" sx={{ wordBreak: 'break-word', color: '#F1F5F9' }}>
                                                                 {item.data}
                                                             </Typography>
                                                         </Box>
@@ -1872,8 +1909,16 @@ export default function VideoMeetComponent() {
                                 ) : drawerTab === 1 ? (
                                     <Box sx={{ p: 2, overflowY: 'auto', flex: 1 }}>
                                         {isHost && (
-                                            <Box sx={{ mb: 2, p: 1.5, bgcolor: '#F8FAFC', borderRadius: 2, border: '1px solid #E2E8F0' }}>
-                                                <Typography variant="caption" fontWeight={700} color="#0369A1" display="block" sx={{ mb: 1 }}>
+                                            <Box
+                                                sx={{
+                                                    mb: 2,
+                                                    p: 1.5,
+                                                    bgcolor: 'rgba(20, 30, 68, 0.78)',
+                                                    borderRadius: 2.5,
+                                                    border: '1px solid rgba(148,163,255,0.18)'
+                                                }}
+                                            >
+                                                <Typography variant="caption" fontWeight={700} sx={{ color: '#60A5FA', display: 'block', mb: 1 }}>
                                                     HOST CONTROLS
                                                 </Typography>
                                                 <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
@@ -1912,13 +1957,13 @@ export default function VideoMeetComponent() {
                                                             py: 1,
                                                             px: 1.25,
                                                             mb: 1,
-                                                            bgcolor: '#FFFBEB',
-                                                            border: '1px solid #FDE68A',
+                                                            bgcolor: 'rgba(245, 158, 11, 0.14)',
+                                                            border: '1px solid rgba(251, 191, 36, 0.36)',
                                                             borderRadius: 2
                                                         }}
                                                     >
                                                         <Box>
-                                                            <Typography variant="body2" fontWeight={600}>
+                                                            <Typography variant="body2" fontWeight={600} sx={{ color: '#FEF3C7' }}>
                                                                 {w.displayName}
                                                             </Typography>
                                                             <Typography variant="caption" color="text.secondary">
@@ -1961,15 +2006,15 @@ export default function VideoMeetComponent() {
                                                     alignItems: 'center',
                                                     justifyContent: 'space-between',
                                                     py: 1.25,
-                                                    borderBottom: '1px solid #F1F5F9'
+                                                    borderBottom: '1px solid rgba(148,163,255,0.12)'
                                                 }}
                                             >
                                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                                                    <Avatar sx={{ width: 32, height: 32, fontSize: '0.8rem', bgcolor: p.isHost ? '#0369A1' : getAvatarColor(p.displayName) }}>
+                                                    <Avatar sx={{ width: 32, height: 32, fontSize: '0.8rem', bgcolor: p.isHost ? '#2563EB' : getAvatarColor(p.displayName) }}>
                                                         {getInitials(p.displayName)}
                                                     </Avatar>
                                                     <Box>
-                                                        <Typography variant="body2" fontWeight={600}>
+                                                        <Typography variant="body2" fontWeight={600} sx={{ color: '#F8FAFC' }}>
                                                             {p.displayName} {p.socketId === socketIdRef.current ? '(You)' : ''}
                                                         </Typography>
                                                         <Typography variant="caption" color="text.secondary">
@@ -2006,16 +2051,26 @@ export default function VideoMeetComponent() {
                                     </Box>
                                 ) : (
                                     <Box sx={{ p: 2, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 1.75 }}>
-                                        <Box sx={{ p: 1.5, bgcolor: '#F8FAFC', borderRadius: 2, border: '1px solid #E2E8F0' }}>
+                                        <Box
+                                            sx={{
+                                                p: 1.5,
+                                                bgcolor: 'rgba(20, 30, 68, 0.8)',
+                                                borderRadius: 2.5,
+                                                border: '1px solid rgba(148,163,255,0.18)'
+                                            }}
+                                        >
                                             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1 }}>
-                                                <Typography variant="subtitle2" fontWeight={700} color="#0F172A">
+                                                <Typography variant="subtitle2" fontWeight={700} sx={{ color: '#F8FAFC' }}>
                                                     CONFERA AI Copilot
                                                 </Typography>
                                                 <Chip
                                                     size="small"
                                                     label={`${transcriptLines.length} lines`}
-                                                    color="secondary"
-                                                    variant="outlined"
+                                                    sx={{
+                                                        bgcolor: 'rgba(99,102,241,0.22)',
+                                                        color: '#C7D2FE',
+                                                        border: '1px solid rgba(129,140,248,0.34)'
+                                                    }}
                                                 />
                                             </Box>
 
@@ -2059,11 +2114,18 @@ export default function VideoMeetComponent() {
                                         {aiError && <Alert severity="error">{aiError}</Alert>}
 
                                         {aiSummary && (
-                                            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F0F9FF', border: '1px solid #BAE6FD' }}>
-                                                <Typography variant="caption" fontWeight={700} color="#0369A1" display="block" gutterBottom>
+                                            <Box
+                                                sx={{
+                                                    p: 1.5,
+                                                    borderRadius: 2.5,
+                                                    bgcolor: 'rgba(37, 99, 235, 0.16)',
+                                                    border: '1px solid rgba(96, 165, 250, 0.34)'
+                                                }}
+                                            >
+                                                <Typography variant="caption" fontWeight={700} sx={{ color: '#93C5FD', display: 'block' }} gutterBottom>
                                                     AI MEETING BRIEF
                                                 </Typography>
-                                                <Typography variant="body2" sx={{ mb: 1.25, color: '#0F172A' }}>
+                                                <Typography variant="body2" sx={{ mb: 1.25, color: '#F8FAFC' }}>
                                                     {aiSummary.overview}
                                                 </Typography>
                                                 {aiSummary.keyDecisions?.length > 0 && (
@@ -2126,8 +2188,14 @@ export default function VideoMeetComponent() {
                                                             px: 1.25,
                                                             py: 0.9,
                                                             borderRadius: 2,
-                                                            bgcolor: item.role === 'user' ? '#0F172A' : item.isError ? '#FEF2F2' : '#F1F5F9',
-                                                            color: item.role === 'user' ? '#FFFFFF' : '#0F172A'
+                                                            bgcolor:
+                                                                item.role === 'user'
+                                                                    ? '#2563EB'
+                                                                    : item.isError
+                                                                        ? 'rgba(239,68,68,0.2)'
+                                                                        : 'rgba(30,41,82,0.8)',
+                                                            border: item.isError ? '1px solid rgba(248,113,113,0.4)' : 'none',
+                                                            color: item.isError ? '#FECACA' : '#F8FAFC'
                                                         }}
                                                     >
                                                         <Typography variant="caption" sx={{ whiteSpace: 'pre-wrap', display: 'block' }}>
@@ -2144,7 +2212,7 @@ export default function VideoMeetComponent() {
                                                 e.preventDefault();
                                                 handleAskCopilot();
                                             }}
-                                            sx={{ display: 'flex', gap: 1, pt: 1, borderTop: '1px solid #E2E8F0' }}
+                                            sx={{ display: 'flex', gap: 1, pt: 1, borderTop: '1px solid rgba(148,163,255,0.14)' }}
                                         >
                                             <TextField
                                                 size="small"

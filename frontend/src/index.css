@@ -1,17 +1,24 @@
 :root {
-  --color-primary: #0F172A;
-  --color-secondary: #334155;
-  --color-accent: #0369A1;
-  --color-accent-hover: #075985;
-  --color-background: #F8FAFC;
-  --color-surface: #FFFFFF;
-  --color-border: #E2E8F0;
-  --color-text: #020617;
-  --color-muted: #475569;
-  --color-stage: #0B1120;
-  --color-stage-surface: #111827;
-  --color-stage-card: #1E293B;
-  --color-destructive: #DC2626;
+  color-scheme: dark;
+  --bg-deep: #050918;
+  --bg-midnight: #080e24;
+  --bg-surface: rgba(15, 23, 52, 0.78);
+  --bg-surface-solid: #0f1734;
+  --bg-surface-elevated: rgba(23, 33, 72, 0.85);
+  --border-glass: rgba(148, 163, 255, 0.14);
+  --border-glass-strong: rgba(96, 165, 250, 0.34);
+  --color-blue: #2563eb;
+  --color-blue-bright: #3b82f6;
+  --color-cyan: #38bdf8;
+  --color-indigo: #4f46e5;
+  --color-violet: #7c3aed;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --color-destructive: #ef4444;
+  --gradient-cta: linear-gradient(135deg, #2563eb 0%, #3b82f6 55%, #6366f1 100%);
+  --gradient-violet: linear-gradient(135deg, #1d2b64 0%, #3b2a9d 55%, #6d28d9 100%);
+  --gradient-text: linear-gradient(95deg, #3b82f6 0%, #60a5fa 40%, #818cf8 75%, #a78bfa 100%);
 }
 
 * {
@@ -22,20 +29,41 @@
 
 html {
   font-size: 16px;
+  background-color: var(--bg-deep);
 }
 
 body {
   margin: 0;
-  background-color: var(--color-background);
-  color: var(--color-text);
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+  background-color: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
+  overflow-x: hidden;
+}
+
+/* Sleek subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(5, 9, 24, 0.4);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 255, 0.24);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(96, 165, 250, 0.45);
 }
 
 :focus-visible {
-  outline: 2px solid #0369A1;
+  outline: 2px solid #3b82f6;
   outline-offset: 2px;
 }
 
