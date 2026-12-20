@@ -139,6 +139,9 @@ export const summarizeMeeting = async (req, res, next) => {
             transcriptCount: mergedTranscript.length
         });
     } catch (error) {
+        if (error?.expose && error?.status) {
+            return res.status(error.status).json({ message: error.message });
+        }
         if (error?.status === 503) {
             return res.status(503).json({ message: error.message });
         }
@@ -193,6 +196,9 @@ export const askMeetingAi = async (req, res, next) => {
             model: result.model
         });
     } catch (error) {
+        if (error?.expose && error?.status) {
+            return res.status(error.status).json({ message: error.message });
+        }
         if (error?.status === 503) {
             return res.status(503).json({ message: error.message });
         }

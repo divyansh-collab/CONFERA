@@ -138,14 +138,20 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
     const summarizeMeeting = useCallback(async (meetingCode) => {
-        const response = await apiClient.post(`/api/v1/ai/meetings/${encodeURIComponent(meetingCode)}/summarize`);
+        const response = await apiClient.post(
+            `/api/v1/ai/meetings/${encodeURIComponent(meetingCode)}/summarize`,
+            {},
+            { timeout: 30000 }
+        );
         return response.data;
     }, []);
 
     const askMeetingCopilot = useCallback(async (meetingCode, question) => {
-        const response = await apiClient.post(`/api/v1/ai/meetings/${encodeURIComponent(meetingCode)}/ask`, {
-            question
-        });
+        const response = await apiClient.post(
+            `/api/v1/ai/meetings/${encodeURIComponent(meetingCode)}/ask`,
+            { question },
+            { timeout: 30000 }
+        );
         return response.data;
     }, []);
 
