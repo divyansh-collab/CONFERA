@@ -11,6 +11,7 @@ process.env.PORT = "0";
 const TEST_DB_URI = "mongodb://127.0.0.1:27017/zoom_app_test_suite";
 
 const { createAppServer } = await import("../src/app.js");
+const { setAiProviderForTest } = await import("../src/services/ai.service.js");
 
 let server;
 let baseUrl;
@@ -429,5 +430,135 @@ describe("Authentication, Session Revocation, Error Handling & Room Authorizatio
         guest1.disconnect();
         bobSocket.disconnect();
         hostSocket.disconnect();
+    });
+
+    test("AI Meeting Notes, Transcript persistence, Copilot Q&A, and room authorization work end-to-end", async () => {
+        const statusRes = await api("/api/v1/ai/status");
+        assert.equal(statusRes.status, 200);
+        assert.equal(typeof statusRes.data.configured, "boolean");
+
+        // Register a 3rd user Charlie who is NOT part of the meeting
+        const regC = await api("/api/v1/users/register", {
+            method: "POST",
+            body: { name: "Charlie Outsider", username: "charlie_03", password: "password789" }
+        });
+        assert.equal(regC.status, 201);
+        const loginC = await api("/api/v1/users/login", {
+            method: "POST",
+            body: { username: "charlie_03", password: "password789" }
+        });
+        assert.equal(loginC.status, 200);
+        const tokenC = loginC.data.token;
+
+        const loginA = await api("/api/v1/users/login", {
+            method: "POST",
+            body: { username: "alice_01", password: "password123" }
+        });
+        const hostToken = loginA.data.token;
+
+        const roomRes = await api("/api/v1/meetings", {
+            method: "POST",
+            token: hostToken,
+            body: { title: "AI Architecture Sync", allowGuests: true }
+        });
+        assert.equal(roomRes.status, 201);
+        const roomCode = roomRes.data.meetingCode;
+
+        const aliceSocket = await connectSocket(hostToken);
+        const aliceJoinedP = waitForEvent(aliceSocket, "room-joined");
+        aliceSocket.emit("join-call", { roomCode, displayName: "Alice" });
+        await aliceJoinedP;
+
+        const bobSocket = await connectSocket(tokenB);
+        const bobJoinedP = waitForEvent(bobSocket, "room-joined");
+        bobSocket.emit("join-call", { roomCode, displayName: "Bob" });
+        await bobJoinedP;
+
+        // Capture live speech transcript + chat message
+        const transcriptBroadcastP = waitForEvent(bobSocket, "transcript-updated");
+        aliceSocket.emit("transcript-entry", { text: "Let us finalize the Render deployment by Friday." });
+        const transcriptEvt = await transcriptBroadcastP;
+        assert.equal(transcriptEvt.speaker, "Alice");
+
+        const chatP = waitForEvent(aliceSocket, "chat-message");
+        bobSocket.emit("chat-message", "I will configure the TURN server credentials tomorrow.");
+        await chatP;
+
+        // Allow async Mongo persistence tick
+        await new Promise((r) => setTimeout(r, 120));
+
+        // Unauthenticated user cannot read or ask AI
+        const unauthNotes = await api(`/api/v1/ai/meetings/${roomCode}/notes`);
+        assert.equal(unauthNotes.status, 401);
+
+        // Outsider Charlie (not in meeting) gets 403 Forbidden
+        const outsiderNotes = await api(`/api/v1/ai/meetings/${roomCode}/notes`, { token: tokenC });
+        assert.equal(outsiderNotes.status, 403);
+
+        // Participant Bob can read captured transcript
+        const bobNotes = await api(`/api/v1/ai/meetings/${roomCode}/notes`, { token: tokenB });
+        assert.equal(bobNotes.status, 200);
+        assert.ok(bobNotes.data.transcript.length >= 2);
+
+        // Inject deterministic AI double to test summary persistence & Copilot Q&A
+        setAiProviderForTest({
+            generateMeetingBrief: async ({ title, transcript }) => {
+                assert.equal(title, "AI Architecture Sync");
+                assert.ok(transcript.length >= 2);
+                return {
+                    overview: "Team aligned on finalizing Render deployment and TURN server setup.",
+                    keyDecisions: ["Finalize Render deployment by Friday"],
+                    actionItems: [{ owner: "Bob", task: "Configure TURN server credentials", priority: "High" }],
+                    topics: ["Deployment", "WebRTC"],
+                    model: "gemini-3.8-flash"
+                };
+            },
+            askMeetingCopilot: async ({ question }) => ({
+                answer: `Bob agreed to configure TURN server credentials tomorrow regarding: ${question}`,
+                model: "gemini-3.8-flash"
+            })
+        });
+
+        try {
+            const sumRes = await api(`/api/v1/ai/meetings/${roomCode}/summarize`, {
+                method: "POST",
+                token: hostToken
+            });
+            assert.equal(sumRes.status, 200);
+            assert.equal(sumRes.data.aiSummary.actionItems[0].owner, "Bob");
+
+            // Saved summary persists in MongoDB for participants
+            const savedNotes = await api(`/api/v1/ai/meetings/${roomCode}/notes`, { token: tokenB });
+            assert.equal(savedNotes.status, 200);
+            assert.equal(savedNotes.data.aiSummary.keyDecisions[0], "Finalize Render deployment by Friday");
+
+            // Copilot Q&A works for Bob and blocks Charlie
+            const badAsk = await api(`/api/v1/ai/meetings/${roomCode}/ask`, {
+                method: "POST",
+                token: tokenB,
+                body: { question: " " }
+            });
+            assert.equal(badAsk.status, 400);
+
+            const outsiderAsk = await api(`/api/v1/ai/meetings/${roomCode}/ask`, {
+                method: "POST",
+                token: tokenC,
+                body: { question: "What did they decide?" }
+            });
+            assert.equal(outsiderAsk.status, 403);
+
+            const bobAsk = await api(`/api/v1/ai/meetings/${roomCode}/ask`, {
+                method: "POST",
+                token: tokenB,
+                body: { question: "Who is configuring TURN?" }
+            });
+            assert.equal(bobAsk.status, 200);
+            assert.match(bobAsk.data.answer, /TURN server credentials/);
+        } finally {
+            setAiProviderForTest(null);
+        }
+
+        bobSocket.disconnect();
+        aliceSocket.disconnect();
     });
 });

@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import { Server } from "socket.io";
 import { MeetingRoom } from "../models/meetingRoom.model.js";
+import { MeetingSummary } from "../models/meetingSummary.model.js";
 import {
     isJwtError,
     isSessionActive,
@@ -134,6 +135,17 @@ export const connectToSocket = (server) => {
         }
     };
 
+    const persistTranscriptLine = (roomCode, title, entry) => {
+        MeetingSummary.updateOne(
+            { meetingCode: roomCode },
+            {
+                $setOnInsert: { meetingCode: roomCode, title: title || "CONFERA Meeting" },
+                $push: { transcript: { $each: [entry], $slice: -500 } }
+            },
+            { upsert: true }
+        ).catch(() => {});
+    };
+
     const admitSocketToRoom = async (targetSocket, roomCode, participantInfo) => {
         const room = rooms.get(roomCode);
         if (!room) return;
@@ -141,6 +153,15 @@ export const connectToSocket = (server) => {
         room.participants.set(targetSocket.id, participantInfo);
         socketToRoom.set(targetSocket.id, roomCode);
         await targetSocket.join(roomCode);
+
+        const summaryUpdate = {
+            $setOnInsert: { meetingCode: roomCode, title: room.title || "CONFERA Meeting" },
+            $addToSet: { participantNames: participantInfo.displayName }
+        };
+        if (targetSocket.data.user?._id) {
+            summaryUpdate.$addToSet.participantUserIds = targetSocket.data.user._id;
+        }
+        MeetingSummary.updateOne({ meetingCode: roomCode }, summaryUpdate, { upsert: true }).catch(() => {});
 
         const participants = getParticipantsList(room);
         const connections = getConnectionsList(room);
@@ -152,7 +173,8 @@ export const connectToSocket = (server) => {
             waitingRoom: room.waitingRoom,
             participants,
             waitingParticipants: participantInfo.isHost ? getWaitingList(room) : [],
-            messages: room.messages
+            messages: room.messages,
+            transcript: room.transcript
         });
 
         io.to(roomCode).emit("user-joined", targetSocket.id, connections, participants);
@@ -190,6 +212,22 @@ export const connectToSocket = (server) => {
         if (!room) return;
         room.waitingRoom = Boolean(waitingRoom);
         io.to(roomCode).emit("room-waiting-updated", { waitingRoom: room.waitingRoom });
+    };
+
+    io.getRoomTranscript = (roomCode) => {
+        const room = rooms.get(roomCode);
+        return room ? [...room.transcript] : [];
+    };
+
+    io.isUserActiveInRoom = (roomCode, userIdStr) => {
+        const room = rooms.get(roomCode);
+        if (!room || !userIdStr) return false;
+        for (const p of room.participants.values()) {
+            if (p.userId && p.userId === userIdStr) {
+                return true;
+            }
+        }
+        return false;
     };
 
     io.use(async (socket, next) => {
@@ -329,6 +367,8 @@ export const connectToSocket = (server) => {
                         participants: new Map(),
                         waitingQueue: new Map(),
                         messages: [],
+                        transcript: [],
+                        title: dbRoom?.title || "CONFERA Meeting",
                         isLocked,
                         waitingRoom,
                         hostUserId: dbRoom
@@ -338,12 +378,14 @@ export const connectToSocket = (server) => {
                 } else if (dbRoom) {
                     existingRoomState.isLocked = dbRoom.isLocked;
                     existingRoomState.waitingRoom = Boolean(dbRoom.waitingRoom);
+                    existingRoomState.title = dbRoom.title || existingRoomState.title;
                     existingRoomState.hostUserId = dbRoom.hostId.toString();
                 }
 
                 const room = rooms.get(roomCode);
                 const participantInfo = {
                     socketId: socket.id,
+                    userId: socket.data.user ? socket.data.user._id.toString() : null,
                     displayName,
                     username: socket.data.user ? socket.data.user.username : null,
                     isHost,
@@ -509,6 +551,50 @@ export const connectToSocket = (server) => {
                 entry.socketIdSender,
                 { isHost: entry.isHost, timestamp: entry.timestamp }
             );
+
+            const transcriptEntry = {
+                speaker: participant.displayName,
+                text,
+                source: "chat",
+                timestamp: new Date()
+            };
+            room.transcript.push(transcriptEntry);
+            if (room.transcript.length > 500) {
+                room.transcript = room.transcript.slice(-500);
+            }
+            persistTranscriptLine(roomCode, room.title, transcriptEntry);
+        });
+
+        socket.on("transcript-entry", (rawPayload) => {
+            const roomCode = socketToRoom.get(socket.id);
+            if (!roomCode) return;
+
+            const room = rooms.get(roomCode);
+            const participant = room?.participants.get(socket.id);
+            if (!room || !participant) return;
+
+            const rawText = typeof rawPayload === "string"
+                ? rawPayload
+                : (isPlainObject(rawPayload) ? rawPayload.text : "");
+
+            if (typeof rawText !== "string") return;
+            const text = rawText.trim();
+            if (!text || text.length > 500) return;
+
+            const entry = {
+                speaker: participant.displayName,
+                text,
+                source: "speech",
+                timestamp: new Date()
+            };
+
+            room.transcript.push(entry);
+            if (room.transcript.length > 500) {
+                room.transcript = room.transcript.slice(-500);
+            }
+            persistTranscriptLine(roomCode, room.title, entry);
+
+            io.to(roomCode).emit("transcript-updated", entry);
         });
 
         socket.on("toggle-room-lock", async () => {

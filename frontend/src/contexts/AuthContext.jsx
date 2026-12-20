@@ -127,6 +127,28 @@ export const AuthProvider = ({ children }) => {
         return response.data;
     }, []);
 
+    const getAiStatus = useCallback(async () => {
+        const response = await apiClient.get("/api/v1/ai/status");
+        return response.data;
+    }, []);
+
+    const getMeetingNotes = useCallback(async (meetingCode) => {
+        const response = await apiClient.get(`/api/v1/ai/meetings/${encodeURIComponent(meetingCode)}/notes`);
+        return response.data;
+    }, []);
+
+    const summarizeMeeting = useCallback(async (meetingCode) => {
+        const response = await apiClient.post(`/api/v1/ai/meetings/${encodeURIComponent(meetingCode)}/summarize`);
+        return response.data;
+    }, []);
+
+    const askMeetingCopilot = useCallback(async (meetingCode, question) => {
+        const response = await apiClient.post(`/api/v1/ai/meetings/${encodeURIComponent(meetingCode)}/ask`, {
+            question
+        });
+        return response.data;
+    }, []);
+
     const data = useMemo(() => ({
         userData,
         setUserData,
@@ -138,7 +160,11 @@ export const AuthProvider = ({ children }) => {
         handleLogin,
         handleLogout,
         createMeetingRoom,
-        getMeetingRoomInfo
+        getMeetingRoomInfo,
+        getAiStatus,
+        getMeetingNotes,
+        summarizeMeeting,
+        askMeetingCopilot
     }), [
         userData,
         authLoading,
@@ -149,7 +175,11 @@ export const AuthProvider = ({ children }) => {
         handleLogin,
         handleLogout,
         createMeetingRoom,
-        getMeetingRoomInfo
+        getMeetingRoomInfo,
+        getAiStatus,
+        getMeetingNotes,
+        summarizeMeeting,
+        askMeetingCopilot
     ]);
 
     return (

@@ -19,3 +19,7 @@ services:
         value: "true"
       - key: AUTH_RATE_LIMIT_MAX
         value: "30"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash

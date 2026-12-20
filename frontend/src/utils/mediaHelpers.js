@@ -193,3 +193,97 @@ export class ActiveSpeakerMonitor {
         }
     }
 }
+
+/**
+ * Watches a local cloned audio track solely while muted to alert when speaking on mute.
+ */
+export class MutedSpeechDetector {
+    constructor(onSpeechDetected) {
+        this.onSpeechDetected = onSpeechDetected;
+        this.ctx = null;
+        this.clonedTrack = null;
+        this.source = null;
+        this.timer = null;
+        this.consecutiveHits = 0;
+    }
+
+    start(liveAudioTrack) {
+        this.stop();
+        if (!liveAudioTrack || liveAudioTrack._isPlaceholder || liveAudioTrack.readyState !== 'live') {
+            return;
+        }
+
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        try {
+            const clone = liveAudioTrack.clone();
+            clone.enabled = true;
+            this.clonedTrack = clone;
+
+            const ctx = new AudioCtx();
+            this.ctx = ctx;
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => {});
+            }
+
+            const source = ctx.createMediaStreamSource(new MediaStream([clone]));
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+            source.connect(analyser);
+            this.source = source;
+
+            const buffer = new Uint8Array(analyser.frequencyBinCount);
+            this.consecutiveHits = 0;
+
+            this.timer = setInterval(() => {
+                analyser.getByteTimeDomainData(buffer);
+                let sumSq = 0;
+                for (let i = 0; i < buffer.length; i++) {
+                    const n = (buffer[i] - 128) / 128;
+                    sumSq += n * n;
+                }
+                const rms = Math.sqrt(sumSq / buffer.length);
+                if (rms > 0.05) {
+                    this.consecutiveHits += 1;
+                    if (this.consecutiveHits >= 2) {
+                        this.consecutiveHits = 0;
+                        this.onSpeechDetected();
+                    }
+                } else {
+                    this.consecutiveHits = 0;
+                }
+            }, 220);
+        } catch (e) {
+            this.stop();
+        }
+    }
+
+    stop() {
+        if (this.timer) {
+            clearInterval(this.timer);
+            this.timer = null;
+        }
+        if (this.source) {
+            try {
+                this.source.disconnect();
+            } catch (e) {
+                // ignore
+            }
+            this.source = null;
+        }
+        if (this.clonedTrack) {
+            try {
+                this.clonedTrack.stop();
+            } catch (e) {
+                // ignore
+            }
+            this.clonedTrack = null;
+        }
+        if (this.ctx) {
+            this.ctx.close().catch(() => {});
+            this.ctx = null;
+        }
+        this.consecutiveHits = 0;
+    }
+}

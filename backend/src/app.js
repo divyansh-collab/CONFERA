@@ -11,6 +11,7 @@ import helmet from "helmet";
 import { connectToSocket } from "./controllers/socketManager.js";
 import userRoutes from "./routes/users.routes.js";
 import meetingRoutes from "./routes/meetings.routes.js";
+import aiRoutes from "./routes/ai.routes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,6 +42,8 @@ export const createAppServer = () => {
 
     app.locals.syncRoomLock = io.syncRoomLock;
     app.locals.syncRoomWaiting = io.syncRoomWaiting;
+    app.locals.getRoomTranscript = io.getRoomTranscript;
+    app.locals.isUserActiveInRoom = io.isUserActiveInRoom;
     app.set("port", Number(process.env.PORT) || 8000);
     app.set("trust proxy", 1);
     app.use(helmet({ contentSecurityPolicy: false }));
@@ -76,6 +79,7 @@ export const createAppServer = () => {
 
     app.use("/api/v1/users", userRoutes);
     app.use("/api/v1/meetings", meetingRoutes);
+    app.use("/api/v1/ai", aiRoutes);
 
     app.use("/api/*", (req, res) => {
         res.status(404).json({ message: "API route not found" });

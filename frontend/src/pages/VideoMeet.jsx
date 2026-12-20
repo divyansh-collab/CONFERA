@@ -27,11 +27,15 @@ import {
     Typography
 } from '@mui/material';
 import AspectRatioIcon from '@mui/icons-material/AspectRatio';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import BlurOffIcon from '@mui/icons-material/BlurOff';
+import BlurOnIcon from '@mui/icons-material/BlurOn';
 import CallEndIcon from '@mui/icons-material/CallEnd';
 import CameraswitchIcon from '@mui/icons-material/Cameraswitch';
 import ChatIcon from '@mui/icons-material/Chat';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
+import ClosedCaptionIcon from '@mui/icons-material/ClosedCaption';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import HourglassTopIcon from '@mui/icons-material/HourglassTop';
 import LockIcon from '@mui/icons-material/Lock';
@@ -51,6 +55,7 @@ import { AuthContext } from '../contexts/AuthContext';
 import ConferaLogo from '../components/ConferaLogo';
 import {
     ActiveSpeakerMonitor,
+    MutedSpeechDetector,
     createBlackTrack,
     createPlaceholderStream,
     createSilenceTrack,
@@ -58,6 +63,7 @@ import {
     getIceServers,
     getInitials
 } from '../utils/mediaHelpers';
+import { createBlurredCameraPipeline } from '../utils/backgroundBlur';
 import styles from '../styles/videoComponent.module.css';
 
 const formatDuration = (totalSeconds) => {
@@ -73,17 +79,29 @@ export default function VideoMeetComponent() {
 
     const navigate = useNavigate();
     const location = useLocation();
-    const { userData, getMeetingRoomInfo } = useContext(AuthContext);
+    const {
+        userData,
+        getMeetingRoomInfo,
+        getAiStatus,
+        getMeetingNotes,
+        summarizeMeeting,
+        askMeetingCopilot
+    } = useContext(AuthContext);
 
     const socketRef = useRef(null);
     const socketIdRef = useRef(null);
     const localVideoref = useRef(null);
     const localStreamRef = useRef(null);
     const screenStreamRef = useRef(null);
+    const rawCameraTrackRef = useRef(null);
+    const blurPipelineRef = useRef(null);
     const connectionsRef = useRef({});
     const pendingIceRef = useRef({});
     const remoteStreamsRef = useRef({});
     const speakerMonitorRef = useRef(null);
+    const mutedSpeechRef = useRef(null);
+    const lastMutePromptAtRef = useRef(0);
+    const speechRecRef = useRef(null);
     const showModalRef = useRef(false);
     const inCallRef = useRef(false);
     const videoEnabledRef = useRef(false);
@@ -93,6 +111,7 @@ export default function VideoMeetComponent() {
     const facingModeRef = useRef('user');
     const displayNameRef = useRef('');
     const cameraBusyRef = useRef(false);
+    const blurLevelRef = useRef(0);
 
     const [videoAvailable, setVideoAvailable] = useState(false);
     const [audioAvailable, setAudioAvailable] = useState(false);
@@ -103,6 +122,23 @@ export default function VideoMeetComponent() {
     const [video, setVideo] = useState(false);
     const [audio, setAudio] = useState(false);
     const [screen, setScreen] = useState(false);
+    const [blurLevel, setBlurLevel] = useState(0); // 0 = off, 12 = soft, 20 = studio
+    const [blurLoading, setBlurLoading] = useState(false);
+    const [mutedSpeakAlert, setMutedSpeakAlert] = useState(false);
+
+    const [speechSupported] = useState(() =>
+        typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
+    );
+    const [speechEnabled, setSpeechEnabled] = useState(false);
+    const [liveCaption, setLiveCaption] = useState('');
+    const [transcriptLines, setTranscriptLines] = useState([]);
+    const [aiStatus, setAiStatus] = useState({ configured: true, model: 'gemini-3.8-flash' });
+    const [aiSummary, setAiSummary] = useState(null);
+    const [aiSummaryLoading, setAiSummaryLoading] = useState(false);
+    const [aiQuestion, setAiQuestion] = useState('');
+    const [aiQaHistory, setAiQaHistory] = useState([]);
+    const [aiAskLoading, setAiAskLoading] = useState(false);
+    const [aiError, setAiError] = useState('');
 
     const [askForUsername, setAskForUsername] = useState(true);
     const [inWaitingRoom, setInWaitingRoom] = useState(false);
@@ -157,6 +193,10 @@ export default function VideoMeetComponent() {
     }, [roomInfo]);
 
     useEffect(() => {
+        blurLevelRef.current = blurLevel;
+    }, [blurLevel]);
+
+    useEffect(() => {
         if (userData?.name) {
             setUsername((prev) => prev || userData.name);
         }
@@ -188,6 +228,122 @@ export default function VideoMeetComponent() {
     useEffect(() => {
         speakerMonitorRef.current?.setStream('local', localStreamRef.current, audio);
     }, [audio, video]);
+
+    useEffect(() => {
+        const detector = new MutedSpeechDetector(() => {
+            const now = Date.now();
+            if (now - lastMutePromptAtRef.current > 12000) {
+                lastMutePromptAtRef.current = now;
+                setMutedSpeakAlert(true);
+            }
+        });
+        mutedSpeechRef.current = detector;
+        return () => {
+            detector.stop();
+            mutedSpeechRef.current = null;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!askForUsername && !audio && audioAvailable) {
+            const audioTrack = localStreamRef.current?.getAudioTracks?.()?.[0];
+            mutedSpeechRef.current?.start(audioTrack);
+        } else {
+            mutedSpeechRef.current?.stop();
+            setMutedSpeakAlert(false);
+        }
+    }, [askForUsername, audio, audioAvailable]);
+
+    useEffect(() => {
+        if (!speechSupported || askForUsername || !speechEnabled || !audio) {
+            if (speechRecRef.current) {
+                try {
+                    speechRecRef.current.onend = null;
+                    speechRecRef.current.stop();
+                } catch (e) {
+                    // ignore
+                }
+                speechRecRef.current = null;
+            }
+            if (!speechEnabled) setLiveCaption('');
+            return undefined;
+        }
+
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let active = true;
+        const recognition = new SpeechRec();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+
+        recognition.onresult = (event) => {
+            let interim = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const text = event.results[i][0]?.transcript?.trim();
+                if (!text) continue;
+                if (event.results[i].isFinal) {
+                    setLiveCaption(`${displayNameRef.current || 'You'}: ${text}`);
+                    socketRef.current?.emit('transcript-entry', text);
+                } else {
+                    interim += `${text} `;
+                }
+            }
+            if (interim.trim()) {
+                setLiveCaption(`${displayNameRef.current || 'You'}: ${interim.trim()}`);
+            }
+        };
+
+        recognition.onerror = () => {
+            // Ignore transient no-speech errors
+        };
+
+        recognition.onend = () => {
+            if (active && speechEnabled && audioEnabledRef.current && inCallRef.current) {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    // ignore restart overlap
+                }
+            }
+        };
+
+        try {
+            recognition.start();
+            speechRecRef.current = recognition;
+        } catch (e) {
+            speechRecRef.current = null;
+        }
+
+        return () => {
+            active = false;
+            try {
+                recognition.onend = null;
+                recognition.stop();
+            } catch (e) {
+                // ignore
+            }
+            speechRecRef.current = null;
+        };
+    }, [askForUsername, audio, speechEnabled, speechSupported]);
+
+    useEffect(() => {
+        getAiStatus()
+            .then((status) => setAiStatus(status))
+            .catch(() => {});
+    }, [getAiStatus]);
+
+    useEffect(() => {
+        if (!askForUsername && userData && isValidCode) {
+            getMeetingNotes(roomCode)
+                .then((notes) => {
+                    if (notes?.aiSummary) setAiSummary(notes.aiSummary);
+                    if (Array.isArray(notes?.transcript) && notes.transcript.length > 0) {
+                        setTranscriptLines((prev) => (prev.length >= notes.transcript.length ? prev : notes.transcript));
+                    }
+                })
+                .catch(() => {});
+        }
+    }, [askForUsername, getMeetingNotes, isValidCode, roomCode, userData]);
 
     const refreshCameraCount = useCallback(async (activeStream = localStreamRef.current) => {
         const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
@@ -224,7 +380,7 @@ export default function VideoMeetComponent() {
         }
     }, []);
 
-    const replaceTrackAcrossPeers = useCallback(async (kind, newTrack) => {
+    const replaceTrackAcrossPeers = useCallback(async (kind, newTrack, { stopReplaced = true } = {}) => {
         const oldStream = localStreamRef.current;
         const keptTracks = oldStream
             ? oldStream.getTracks().filter((t) => t.kind !== kind)
@@ -233,13 +389,15 @@ export default function VideoMeetComponent() {
             ? oldStream.getTracks().filter((t) => t.kind === kind && t !== newTrack)
             : [];
 
-        replacedTracks.forEach((t) => {
-            try {
-                t.stop();
-            } catch (e) {
-                // ignore
-            }
-        });
+        if (stopReplaced) {
+            replacedTracks.forEach((t) => {
+                try {
+                    t.stop();
+                } catch (e) {
+                    // ignore
+                }
+            });
+        }
 
         const nextTracks = newTrack ? [...keptTracks, newTrack] : keptTracks;
         const nextStream = new MediaStream(nextTracks);
@@ -262,6 +420,21 @@ export default function VideoMeetComponent() {
         );
     }, [attachLocalPreview]);
 
+    const stopBlurResources = useCallback((alsoStopRaw = false) => {
+        if (blurPipelineRef.current) {
+            blurPipelineRef.current.stop();
+            blurPipelineRef.current = null;
+        }
+        if (alsoStopRaw && rawCameraTrackRef.current) {
+            try {
+                rawCameraTrackRef.current.stop();
+            } catch (e) {
+                // ignore
+            }
+            rawCameraTrackRef.current = null;
+        }
+    }, []);
+
     const closeAllPeerConnections = useCallback(() => {
         Object.values(connectionsRef.current).forEach((pc) => {
             try {
@@ -277,6 +450,16 @@ export default function VideoMeetComponent() {
     }, []);
 
     const cleanupSession = useCallback(() => {
+        stopBlurResources(true);
+        if (speechRecRef.current) {
+            try {
+                speechRecRef.current.onend = null;
+                speechRecRef.current.stop();
+            } catch (e) {
+                // ignore
+            }
+            speechRecRef.current = null;
+        }
         if (screenStreamRef.current) {
             screenStreamRef.current.getTracks().forEach((t) => t.stop());
             screenStreamRef.current = null;
@@ -293,7 +476,8 @@ export default function VideoMeetComponent() {
         }
         setParticipants([]);
         setWaitingQueue([]);
-    }, [closeAllPeerConnections]);
+        setBlurLevel(0);
+    }, [closeAllPeerConnections, stopBlurResources]);
 
     useEffect(() => {
         if (!isValidCode) return undefined;
@@ -574,6 +758,7 @@ export default function VideoMeetComponent() {
                       }))
                     : []
             );
+            setTranscriptLines(Array.isArray(data.transcript) ? data.transcript : []);
             setAskForUsername(false);
         });
 
@@ -666,9 +851,18 @@ export default function VideoMeetComponent() {
                 ...prev,
                 { sender, data, isHost: Boolean(meta?.isHost), socketIdSender }
             ]);
+            setTranscriptLines((prev) => [
+                ...prev.slice(-499),
+                { speaker: sender, text: data, source: 'chat', timestamp: meta?.timestamp || new Date().toISOString() }
+            ]);
             if (socketIdSender !== socketIdRef.current && !showModalRef.current) {
                 setNewMessages((prev) => prev + 1);
             }
+        });
+
+        socket.on('transcript-updated', (entry) => {
+            if (!entry?.text) return;
+            setTranscriptLines((prev) => [...prev.slice(-499), entry]);
         });
 
         socket.on('room-lock-updated', (payload) => {
@@ -744,7 +938,9 @@ export default function VideoMeetComponent() {
                     }
                 }
             } else {
-                // Release physical camera hardware so LED/privacy indicator turns off and mobile camera unlocks
+                // Release physical camera hardware & any active blur pipeline
+                stopBlurResources(true);
+                setBlurLevel(0);
                 const blackTrack = createBlackTrack();
                 await replaceTrackAcrossPeers('video', blackTrack);
                 setVideo(false);
@@ -755,7 +951,7 @@ export default function VideoMeetComponent() {
         } finally {
             cameraBusyRef.current = false;
         }
-    }, [emitMediaState, refreshCameraCount, replaceTrackAcrossPeers, screen, video, videoAvailable]);
+    }, [emitMediaState, refreshCameraCount, replaceTrackAcrossPeers, screen, stopBlurResources, video, videoAvailable]);
 
     const handleToggleAudio = useCallback(async () => {
         const next = !audio;
@@ -795,9 +991,10 @@ export default function VideoMeetComponent() {
 
         const prevFacing = facingModeRef.current;
         const nextFacing = prevFacing === 'user' ? 'environment' : 'user';
+        const prevBlur = blurLevelRef.current;
 
         try {
-            const currentTrack = localStreamRef.current?.getVideoTracks()?.[0];
+            const currentTrack = rawCameraTrackRef.current || localStreamRef.current?.getVideoTracks()?.[0];
             const currentDeviceId = currentTrack?.getSettings?.()?.deviceId;
 
             let nextDeviceId = null;
@@ -818,7 +1015,8 @@ export default function VideoMeetComponent() {
                 }
             }
 
-            // Mobile hardware drivers often lock exclusive camera access; stop active track before opening the other lens
+            // Mobile hardware drivers often lock exclusive camera access; stop blur & active tracks first
+            stopBlurResources(true);
             (localStreamRef.current?.getVideoTracks() || []).forEach((t) => {
                 try {
                     t.stop();
@@ -844,7 +1042,6 @@ export default function VideoMeetComponent() {
             }
 
             if (!camStream) {
-                // Restore previous camera cleanly if switching failed
                 try {
                     const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: prevFacing } });
                     const restored = fallbackStream.getVideoTracks()[0];
@@ -854,6 +1051,7 @@ export default function VideoMeetComponent() {
                 } catch (restoreErr) {
                     // ignore
                 }
+                setBlurLevel(0);
                 setNotice('Unable to switch camera on this device.');
                 return;
             }
@@ -861,14 +1059,127 @@ export default function VideoMeetComponent() {
             const newTrack = camStream.getVideoTracks()[0];
             facingModeRef.current = nextFacing;
             setIsRearCamera(nextFacing === 'environment');
-            await replaceTrackAcrossPeers('video', newTrack);
+
+            if (prevBlur > 0) {
+                try {
+                    rawCameraTrackRef.current = newTrack;
+                    const pipeline = await createBlurredCameraPipeline(newTrack, prevBlur);
+                    blurPipelineRef.current = pipeline;
+                    await replaceTrackAcrossPeers('video', pipeline.track, { stopReplaced: false });
+                } catch (blurErr) {
+                    stopBlurResources(false);
+                    rawCameraTrackRef.current = null;
+                    setBlurLevel(0);
+                    await replaceTrackAcrossPeers('video', newTrack);
+                }
+            } else {
+                await replaceTrackAcrossPeers('video', newTrack);
+            }
             setNotice(nextFacing === 'environment' ? 'Switched to rear camera' : 'Switched to front camera');
         } catch (err) {
+            setBlurLevel(0);
             setNotice('Unable to switch camera on this device.');
         } finally {
             cameraBusyRef.current = false;
         }
-    }, [replaceTrackAcrossPeers, screen, video]);
+    }, [replaceTrackAcrossPeers, screen, stopBlurResources, video]);
+
+    const handleToggleBlur = useCallback(async () => {
+        if (screen || !video) {
+            setNotice('Turn on your camera first to use AI background blur.');
+            return;
+        }
+        if (blurLoading || cameraBusyRef.current) return;
+
+        if (blurLevel === 0) {
+            const currentTrack = localStreamRef.current?.getVideoTracks()?.[0];
+            if (!currentTrack || currentTrack._isPlaceholder || currentTrack.readyState !== 'live') {
+                setNotice('Camera stream is not active.');
+                return;
+            }
+            setBlurLoading(true);
+            try {
+                rawCameraTrackRef.current = currentTrack;
+                const pipeline = await createBlurredCameraPipeline(currentTrack, 12);
+                blurPipelineRef.current = pipeline;
+                await replaceTrackAcrossPeers('video', pipeline.track, { stopReplaced: false });
+                setBlurLevel(12);
+                setNotice('AI Background Blur: Soft');
+            } catch (err) {
+                stopBlurResources(false);
+                rawCameraTrackRef.current = null;
+                setNotice('Unable to start AI background blur on this device.');
+            } finally {
+                setBlurLoading(false);
+            }
+        } else if (blurLevel === 12) {
+            blurPipelineRef.current?.setBlurPx(20);
+            setBlurLevel(20);
+            setNotice('AI Background Blur: Studio');
+        } else {
+            const rawTrack = rawCameraTrackRef.current;
+            rawCameraTrackRef.current = null;
+            if (rawTrack && rawTrack.readyState === 'live') {
+                await replaceTrackAcrossPeers('video', rawTrack, { stopReplaced: true });
+            } else {
+                try {
+                    const camStream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: facingModeRef.current }
+                    });
+                    const fresh = camStream.getVideoTracks()[0];
+                    if (fresh) await replaceTrackAcrossPeers('video', fresh, { stopReplaced: true });
+                } catch (e) {
+                    // ignore
+                }
+            }
+            stopBlurResources(false);
+            setBlurLevel(0);
+            setNotice('AI Background Blur: Off');
+        }
+    }, [blurLevel, blurLoading, replaceTrackAcrossPeers, screen, stopBlurResources, video]);
+
+    const handleGenerateAiSummary = async () => {
+        if (!userData) {
+            setAiError('Sign in to generate and save AI meeting summaries.');
+            return;
+        }
+        setAiSummaryLoading(true);
+        setAiError('');
+        try {
+            const res = await summarizeMeeting(roomCode);
+            setAiSummary(res.aiSummary);
+            setNotice('AI Meeting Notes updated');
+        } catch (err) {
+            setAiError(err?.response?.data?.message || 'Unable to generate AI summary.');
+        } finally {
+            setAiSummaryLoading(false);
+        }
+    };
+
+    const handleAskCopilot = async (questionInput) => {
+        const q = (typeof questionInput === 'string' ? questionInput : aiQuestion).trim();
+        if (!q || aiAskLoading) return;
+        if (!userData) {
+            setAiError('Sign in to use CONFERA AI Copilot.');
+            return;
+        }
+
+        setAiAskLoading(true);
+        setAiError('');
+        if (typeof questionInput !== 'string') setAiQuestion('');
+        setAiQaHistory((prev) => [...prev, { role: 'user', text: q }]);
+
+        try {
+            const res = await askMeetingCopilot(roomCode, q);
+            setAiQaHistory((prev) => [...prev, { role: 'assistant', text: res.answer }]);
+        } catch (err) {
+            const msg = err?.response?.data?.message || 'Unable to get AI Copilot response.';
+            setAiError(msg);
+            setAiQaHistory((prev) => [...prev, { role: 'assistant', text: msg, isError: true }]);
+        } finally {
+            setAiAskLoading(false);
+        }
+    };
 
     const stopScreenShare = useCallback(async () => {
         if (screenStreamRef.current) {
@@ -913,6 +1224,9 @@ export default function VideoMeetComponent() {
             const screenTrack = displayStream.getVideoTracks()[0];
             if (!screenTrack) return;
 
+            stopBlurResources(true);
+            setBlurLevel(0);
+
             screenStreamRef.current = displayStream;
             screenTrack.onended = () => {
                 stopScreenShare();
@@ -924,7 +1238,7 @@ export default function VideoMeetComponent() {
         } catch (err) {
             // User cancelled screen share dialog
         }
-    }, [emitMediaState, replaceTrackAcrossPeers, screen, stopScreenShare]);
+    }, [emitMediaState, replaceTrackAcrossPeers, screen, stopBlurResources, stopScreenShare]);
 
     const handleEndCall = () => {
         socketRef.current?.emit('leave-call');
@@ -1150,6 +1464,24 @@ export default function VideoMeetComponent() {
                                                 {video ? <VideocamIcon /> : <VideocamOffIcon />}
                                             </IconButton>
                                         </Tooltip>
+                                        {video && (
+                                            <Tooltip title={blurLevel > 0 ? 'Adjust or turn off background blur' : 'Enable AI background blur'}>
+                                                <IconButton
+                                                    onClick={handleToggleBlur}
+                                                    disabled={blurLoading}
+                                                    sx={{
+                                                        width: 46,
+                                                        height: 46,
+                                                        bgcolor: blurLevel > 0 ? '#0369A1' : 'rgba(15, 23, 42, 0.85)',
+                                                        color: '#FFFFFF',
+                                                        '&:hover': { bgcolor: blurLevel > 0 ? '#075985' : '#1E293B' }
+                                                    }}
+                                                    aria-label="Toggle AI background blur"
+                                                >
+                                                    {blurLevel > 0 ? <BlurOnIcon /> : <BlurOffIcon />}
+                                                </IconButton>
+                                            </Tooltip>
+                                        )}
                                     </Box>
                                 </Box>
                             </Grid>
@@ -1475,6 +1807,7 @@ export default function VideoMeetComponent() {
                                 >
                                     <Tab label="Chat" />
                                     <Tab label={`People (${participants.length}${waitingQueue.length ? ` · +${waitingQueue.length}` : ''})`} />
+                                    <Tab icon={<AutoAwesomeIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="AI" />
                                 </Tabs>
 
                                 {drawerTab === 0 ? (
@@ -1536,7 +1869,7 @@ export default function VideoMeetComponent() {
                                             </IconButton>
                                         </form>
                                     </div>
-                                ) : (
+                                ) : drawerTab === 1 ? (
                                     <Box sx={{ p: 2, overflowY: 'auto', flex: 1 }}>
                                         {isHost && (
                                             <Box sx={{ mb: 2, p: 1.5, bgcolor: '#F8FAFC', borderRadius: 2, border: '1px solid #E2E8F0' }}>
@@ -1671,6 +2004,168 @@ export default function VideoMeetComponent() {
                                             </Box>
                                         ))}
                                     </Box>
+                                ) : (
+                                    <Box sx={{ p: 2, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 1.75 }}>
+                                        <Box sx={{ p: 1.5, bgcolor: '#F8FAFC', borderRadius: 2, border: '1px solid #E2E8F0' }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1 }}>
+                                                <Typography variant="subtitle2" fontWeight={700} color="#0F172A">
+                                                    CONFERA AI Copilot
+                                                </Typography>
+                                                <Chip
+                                                    size="small"
+                                                    label={`${transcriptLines.length} lines`}
+                                                    color="secondary"
+                                                    variant="outlined"
+                                                />
+                                            </Box>
+
+                                            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                                                {speechSupported && (
+                                                    <Button
+                                                        size="small"
+                                                        variant={speechEnabled ? 'contained' : 'outlined'}
+                                                        color={speechEnabled ? 'secondary' : 'primary'}
+                                                        startIcon={<ClosedCaptionIcon />}
+                                                        onClick={() => setSpeechEnabled((prev) => !prev)}
+                                                    >
+                                                        {speechEnabled ? 'Listening...' : 'Auto-Captions'}
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    size="small"
+                                                    variant="contained"
+                                                    color="secondary"
+                                                    startIcon={<AutoAwesomeIcon />}
+                                                    disabled={aiSummaryLoading || !userData}
+                                                    onClick={handleGenerateAiSummary}
+                                                >
+                                                    {aiSummaryLoading ? 'Summarizing...' : 'AI Brief'}
+                                                </Button>
+                                            </Stack>
+                                        </Box>
+
+                                        {!userData && (
+                                            <Alert severity="info">
+                                                Sign in with a CONFERA account to generate AI summaries and ask AI Copilot.
+                                            </Alert>
+                                        )}
+
+                                        {!aiStatus.configured && (
+                                            <Alert severity="warning">
+                                                Server <code>GEMINI_API_KEY</code> is not set yet. Configure it in Render or <code>backend/.env</code>.
+                                            </Alert>
+                                        )}
+
+                                        {aiError && <Alert severity="error">{aiError}</Alert>}
+
+                                        {aiSummary && (
+                                            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F0F9FF', border: '1px solid #BAE6FD' }}>
+                                                <Typography variant="caption" fontWeight={700} color="#0369A1" display="block" gutterBottom>
+                                                    AI MEETING BRIEF
+                                                </Typography>
+                                                <Typography variant="body2" sx={{ mb: 1.25, color: '#0F172A' }}>
+                                                    {aiSummary.overview}
+                                                </Typography>
+                                                {aiSummary.keyDecisions?.length > 0 && (
+                                                    <Box sx={{ mb: 1 }}>
+                                                        <Typography variant="caption" fontWeight={700} display="block">
+                                                            Decisions
+                                                        </Typography>
+                                                        {aiSummary.keyDecisions.map((d, i) => (
+                                                            <Typography key={i} variant="caption" display="block" color="text.secondary">
+                                                                • {d}
+                                                            </Typography>
+                                                        ))}
+                                                    </Box>
+                                                )}
+                                                {aiSummary.actionItems?.length > 0 && (
+                                                    <Box>
+                                                        <Typography variant="caption" fontWeight={700} display="block">
+                                                            Action Items
+                                                        </Typography>
+                                                        {aiSummary.actionItems.map((item, i) => (
+                                                            <Typography key={i} variant="caption" display="block" color="text.secondary">
+                                                                • [{item.priority}] <strong>{item.owner}:</strong> {item.task}
+                                                            </Typography>
+                                                        ))}
+                                                    </Box>
+                                                )}
+                                            </Box>
+                                        )}
+
+                                        <Box>
+                                            <Typography variant="caption" fontWeight={700} color="text.secondary" display="block" sx={{ mb: 0.75 }}>
+                                                ASK COPILOT
+                                            </Typography>
+                                            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mb: 1 }}>
+                                                {['Catch me up', 'List action items', 'Key decisions'].map((prompt) => (
+                                                    <Chip
+                                                        key={prompt}
+                                                        label={prompt}
+                                                        size="small"
+                                                        onClick={() => handleAskCopilot(prompt)}
+                                                        disabled={aiAskLoading || !userData}
+                                                        sx={{ cursor: 'pointer' }}
+                                                    />
+                                                ))}
+                                            </Stack>
+                                        </Box>
+
+                                        <Box sx={{ flex: 1, minHeight: 110, maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1 }}>
+                                            {aiQaHistory.length === 0 ? (
+                                                <Typography variant="caption" color="text.secondary">
+                                                    Ask anything about the ongoing discussion or chat messages.
+                                                </Typography>
+                                            ) : (
+                                                aiQaHistory.map((item, idx) => (
+                                                    <Box
+                                                        key={idx}
+                                                        sx={{
+                                                            alignSelf: item.role === 'user' ? 'flex-end' : 'flex-start',
+                                                            maxWidth: '90%',
+                                                            px: 1.25,
+                                                            py: 0.9,
+                                                            borderRadius: 2,
+                                                            bgcolor: item.role === 'user' ? '#0F172A' : item.isError ? '#FEF2F2' : '#F1F5F9',
+                                                            color: item.role === 'user' ? '#FFFFFF' : '#0F172A'
+                                                        }}
+                                                    >
+                                                        <Typography variant="caption" sx={{ whiteSpace: 'pre-wrap', display: 'block' }}>
+                                                            {item.text}
+                                                        </Typography>
+                                                    </Box>
+                                                ))
+                                            )}
+                                        </Box>
+
+                                        <Box
+                                            component="form"
+                                            onSubmit={(e) => {
+                                                e.preventDefault();
+                                                handleAskCopilot();
+                                            }}
+                                            sx={{ display: 'flex', gap: 1, pt: 1, borderTop: '1px solid #E2E8F0' }}
+                                        >
+                                            <TextField
+                                                size="small"
+                                                fullWidth
+                                                id="ai-copilot-question"
+                                                placeholder="Ask CONFERA AI..."
+                                                value={aiQuestion}
+                                                disabled={!userData || aiAskLoading}
+                                                onChange={(e) => setAiQuestion(e.target.value)}
+                                            />
+                                            <IconButton
+                                                type="submit"
+                                                color="secondary"
+                                                disabled={!userData || aiAskLoading || !aiQuestion.trim()}
+                                                aria-label="Ask AI Copilot"
+                                                sx={{ bgcolor: '#0369A1', color: '#FFFFFF', '&:hover': { bgcolor: '#075985' } }}
+                                            >
+                                                <SendIcon fontSize="small" />
+                                            </IconButton>
+                                        </Box>
+                                    </Box>
                                 )}
                             </div>
                         )}
@@ -1712,6 +2207,36 @@ export default function VideoMeetComponent() {
                     </div>
 
                     <div className={styles.dockWrapper}>
+                        {mutedSpeakAlert && !audio && (
+                            <div className={styles.smartBanner} role="status">
+                                <MicOffIcon sx={{ fontSize: 16, color: '#F87171' }} />
+                                <span>You appear to be speaking while muted</span>
+                                <Button
+                                    size="small"
+                                    variant="contained"
+                                    color="secondary"
+                                    sx={{ minHeight: 26, py: 0.25, px: 1.25, fontSize: '0.72rem' }}
+                                    onClick={handleToggleAudio}
+                                >
+                                    Unmute
+                                </Button>
+                                <IconButton
+                                    size="small"
+                                    sx={{ color: '#94A3B8', p: 0.25 }}
+                                    aria-label="Dismiss mute reminder"
+                                    onClick={() => setMutedSpeakAlert(false)}
+                                >
+                                    <CloseIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
+                            </div>
+                        )}
+
+                        {speechEnabled && liveCaption && (
+                            <div className={styles.captionOverlay} aria-live="polite">
+                                {liveCaption}
+                            </div>
+                        )}
+
                         <div className={styles.buttonContainers}>
                             <Tooltip title={video ? 'Turn camera off (V)' : 'Turn camera on (V)'}>
                                 <IconButton
@@ -1747,6 +2272,44 @@ export default function VideoMeetComponent() {
                                     </IconButton>
                                 </Tooltip>
                             )}
+
+                            {video && !screen && (
+                                <Tooltip title={blurLevel === 0 ? 'AI Background Blur' : blurLevel === 12 ? 'Blur: Soft (tap for Studio)' : 'Blur: Studio (tap to turn off)'}>
+                                    <IconButton
+                                        className={styles.controlBtn}
+                                        disabled={blurLoading}
+                                        onClick={handleToggleBlur}
+                                        style={{ color: blurLevel > 0 ? '#38BDF8' : 'white' }}
+                                        aria-label="Toggle AI background blur"
+                                    >
+                                        {blurLevel > 0 ? <BlurOnIcon /> : <BlurOffIcon />}
+                                    </IconButton>
+                                </Tooltip>
+                            )}
+
+                            {speechSupported && (
+                                <Tooltip title={speechEnabled ? 'Turn off live captions' : 'Turn on live captions & AI transcript'}>
+                                    <IconButton
+                                        className={styles.controlBtn}
+                                        onClick={() => setSpeechEnabled((prev) => !prev)}
+                                        style={{ color: speechEnabled ? '#38BDF8' : 'white' }}
+                                        aria-label="Toggle live captions"
+                                    >
+                                        <ClosedCaptionIcon />
+                                    </IconButton>
+                                </Tooltip>
+                            )}
+
+                            <Tooltip title="CONFERA AI Copilot">
+                                <IconButton
+                                    className={styles.controlBtn}
+                                    onClick={() => handleToggleDrawer(2)}
+                                    style={{ color: showModal && drawerTab === 2 ? '#38BDF8' : 'white' }}
+                                    aria-label="Toggle AI Copilot"
+                                >
+                                    <AutoAwesomeIcon />
+                                </IconButton>
+                            </Tooltip>
 
                             {screenAvailable && (
                                 <Tooltip title={screen ? 'Stop screen share' : 'Share screen'}>
