@@ -92,6 +92,7 @@ export default function VideoMeetComponent() {
     const roomInfoRef = useRef(null);
     const facingModeRef = useRef('user');
     const displayNameRef = useRef('');
+    const cameraBusyRef = useRef(false);
 
     const [videoAvailable, setVideoAvailable] = useState(false);
     const [audioAvailable, setAudioAvailable] = useState(false);
@@ -188,40 +189,64 @@ export default function VideoMeetComponent() {
         speakerMonitorRef.current?.setStream('local', localStreamRef.current, audio);
     }, [audio, video]);
 
-    const refreshCameraCount = useCallback(async () => {
-        if (!navigator.mediaDevices?.enumerateDevices) return;
+    const refreshCameraCount = useCallback(async (activeStream = localStreamRef.current) => {
+        const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
+        const activeTrack = activeStream?.getVideoTracks?.()?.[0];
+        const caps = activeTrack && !activeTrack._isPlaceholder ? activeTrack.getCapabilities?.() : null;
+        const supportsFacingModes = Array.isArray(caps?.facingMode) && caps.facingMode.length > 1;
+
+        if (!navigator.mediaDevices?.enumerateDevices) {
+            setHasMultipleCameras(Boolean(supportsFacingModes || isCoarsePointer));
+            return;
+        }
         try {
             const devices = await navigator.mediaDevices.enumerateDevices();
             const cams = devices.filter((d) => d.kind === 'videoinput');
-            setHasMultipleCameras(cams.length > 1);
+            setHasMultipleCameras(cams.length > 1 || supportsFacingModes || Boolean(isCoarsePointer));
         } catch (e) {
-            // ignore permission-restricted enumeration
+            setHasMultipleCameras(Boolean(supportsFacingModes || isCoarsePointer));
         }
     }, []);
+
+    useEffect(() => {
+        const md = navigator.mediaDevices;
+        if (!md?.addEventListener) return undefined;
+        const handler = () => refreshCameraCount();
+        md.addEventListener('devicechange', handler);
+        return () => md.removeEventListener('devicechange', handler);
+    }, [refreshCameraCount]);
 
     const attachLocalPreview = useCallback((stream) => {
         localStreamRef.current = stream;
         if (localVideoref.current && stream) {
             localVideoref.current.srcObject = stream;
+            localVideoref.current.play?.().catch(() => {});
         }
     }, []);
 
     const replaceTrackAcrossPeers = useCallback(async (kind, newTrack) => {
-        const stream = localStreamRef.current || new MediaStream();
-        const oldTracks = kind === 'video' ? stream.getVideoTracks() : stream.getAudioTracks();
-        oldTracks.forEach((t) => {
-            stream.removeTrack(t);
-            if (t !== newTrack) {
+        const oldStream = localStreamRef.current;
+        const keptTracks = oldStream
+            ? oldStream.getTracks().filter((t) => t.kind !== kind)
+            : [];
+        const replacedTracks = oldStream
+            ? oldStream.getTracks().filter((t) => t.kind === kind && t !== newTrack)
+            : [];
+
+        replacedTracks.forEach((t) => {
+            try {
                 t.stop();
+            } catch (e) {
+                // ignore
             }
         });
-        if (newTrack) {
-            stream.addTrack(newTrack);
-        }
-        attachLocalPreview(stream);
+
+        const nextTracks = newTrack ? [...keptTracks, newTrack] : keptTracks;
+        const nextStream = new MediaStream(nextTracks);
+        attachLocalPreview(nextStream);
 
         if (kind === 'audio') {
-            speakerMonitorRef.current?.setStream('local', stream, Boolean(newTrack?.enabled));
+            speakerMonitorRef.current?.setStream('local', nextStream, Boolean(newTrack?.enabled));
         }
 
         const peerEntries = Object.values(connectionsRef.current);
@@ -231,7 +256,7 @@ export default function VideoMeetComponent() {
                 if (sender) {
                     await sender.replaceTrack(newTrack);
                 } else if (newTrack) {
-                    pc.addTrack(newTrack, stream);
+                    pc.addTrack(newTrack, nextStream);
                 }
             })
         );
@@ -347,7 +372,7 @@ export default function VideoMeetComponent() {
             setAudio(hasAudio);
             attachLocalPreview(stream);
             speakerMonitorRef.current?.setStream('local', stream, hasAudio);
-            refreshCameraCount();
+            refreshCameraCount(stream);
         };
 
         initMedia();
@@ -361,6 +386,7 @@ export default function VideoMeetComponent() {
     useEffect(() => {
         if (localVideoref.current && localStreamRef.current) {
             localVideoref.current.srcObject = localStreamRef.current;
+            localVideoref.current.play?.().catch(() => {});
         }
     }, [askForUsername, inWaitingRoom]);
 
@@ -692,16 +718,19 @@ export default function VideoMeetComponent() {
             setNotice('Stop screen sharing before toggling camera.');
             return;
         }
-        const next = !video;
-        const currentTrack = localStreamRef.current?.getVideoTracks()?.[0];
+        if (cameraBusyRef.current) return;
+        cameraBusyRef.current = true;
 
-        if (next) {
-            if (videoAvailable && currentTrack && !currentTrack._isPlaceholder) {
-                currentTrack.enabled = true;
-                setVideo(true);
-                emitMediaState({ videoEnabled: true });
-            } else {
-                try {
+        try {
+            const next = !video;
+            const currentTrack = localStreamRef.current?.getVideoTracks()?.[0];
+
+            if (next) {
+                if (videoAvailable && currentTrack && !currentTrack._isPlaceholder && currentTrack.readyState === 'live') {
+                    currentTrack.enabled = true;
+                    setVideo(true);
+                    emitMediaState({ videoEnabled: true });
+                } else {
                     const camStream = await navigator.mediaDevices.getUserMedia({
                         video: { facingMode: facingModeRef.current }
                     });
@@ -713,16 +742,18 @@ export default function VideoMeetComponent() {
                         emitMediaState({ videoEnabled: true });
                         refreshCameraCount();
                     }
-                } catch (err) {
-                    setNotice('Camera is unavailable or permission was denied.');
                 }
+            } else {
+                // Release physical camera hardware so LED/privacy indicator turns off and mobile camera unlocks
+                const blackTrack = createBlackTrack();
+                await replaceTrackAcrossPeers('video', blackTrack);
+                setVideo(false);
+                emitMediaState({ videoEnabled: false });
             }
-        } else {
-            if (currentTrack) {
-                currentTrack.enabled = false;
-            }
-            setVideo(false);
-            emitMediaState({ videoEnabled: false });
+        } catch (err) {
+            setNotice('Camera is unavailable or permission was denied.');
+        } finally {
+            cameraBusyRef.current = false;
         }
     }, [emitMediaState, refreshCameraCount, replaceTrackAcrossPeers, screen, video, videoAvailable]);
 
@@ -731,7 +762,7 @@ export default function VideoMeetComponent() {
         const currentTrack = localStreamRef.current?.getAudioTracks()?.[0];
 
         if (next) {
-            if (audioAvailable && currentTrack && !currentTrack._isPlaceholder) {
+            if (audioAvailable && currentTrack && !currentTrack._isPlaceholder && currentTrack.readyState === 'live') {
                 currentTrack.enabled = true;
                 setAudio(true);
                 emitMediaState({ audioEnabled: true });
@@ -759,28 +790,83 @@ export default function VideoMeetComponent() {
     }, [audio, audioAvailable, emitMediaState, replaceTrackAcrossPeers]);
 
     const handleFlipCamera = useCallback(async () => {
-        if (!video || screen) return;
-        const nextFacing = facingModeRef.current === 'user' ? 'environment' : 'user';
-        try {
-            let camStream;
-            try {
-                camStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { exact: nextFacing } }
-                });
-            } catch (exactErr) {
-                camStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: nextFacing }
-                });
-            }
-            const newTrack = camStream.getVideoTracks()[0];
-            if (!newTrack) return;
+        if (!video || screen || cameraBusyRef.current) return;
+        cameraBusyRef.current = true;
 
+        const prevFacing = facingModeRef.current;
+        const nextFacing = prevFacing === 'user' ? 'environment' : 'user';
+
+        try {
+            const currentTrack = localStreamRef.current?.getVideoTracks()?.[0];
+            const currentDeviceId = currentTrack?.getSettings?.()?.deviceId;
+
+            let nextDeviceId = null;
+            if (navigator.mediaDevices?.enumerateDevices) {
+                const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+                const cams = devices.filter((d) => d.kind === 'videoinput');
+                if (cams.length > 1) {
+                    const desiredPattern = nextFacing === 'environment'
+                        ? /back|rear|environment/i
+                        : /front|user|selfie/i;
+                    const labeledMatch = cams.find((d) => d.deviceId !== currentDeviceId && desiredPattern.test(d.label));
+                    if (labeledMatch) {
+                        nextDeviceId = labeledMatch.deviceId;
+                    } else {
+                        const curIdx = cams.findIndex((d) => d.deviceId === currentDeviceId);
+                        nextDeviceId = cams[(curIdx + 1) % cams.length]?.deviceId || null;
+                    }
+                }
+            }
+
+            // Mobile hardware drivers often lock exclusive camera access; stop active track before opening the other lens
+            (localStreamRef.current?.getVideoTracks() || []).forEach((t) => {
+                try {
+                    t.stop();
+                } catch (e) {
+                    // ignore
+                }
+            });
+
+            let camStream = null;
+            const attempts = [
+                { video: { facingMode: { exact: nextFacing } } },
+                nextDeviceId ? { video: { deviceId: { exact: nextDeviceId } } } : null,
+                { video: { facingMode: nextFacing } }
+            ].filter(Boolean);
+
+            for (const constraints of attempts) {
+                try {
+                    camStream = await navigator.mediaDevices.getUserMedia(constraints);
+                    if (camStream?.getVideoTracks?.().length > 0) break;
+                } catch (attemptErr) {
+                    camStream = null;
+                }
+            }
+
+            if (!camStream) {
+                // Restore previous camera cleanly if switching failed
+                try {
+                    const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: prevFacing } });
+                    const restored = fallbackStream.getVideoTracks()[0];
+                    if (restored) {
+                        await replaceTrackAcrossPeers('video', restored);
+                    }
+                } catch (restoreErr) {
+                    // ignore
+                }
+                setNotice('Unable to switch camera on this device.');
+                return;
+            }
+
+            const newTrack = camStream.getVideoTracks()[0];
             facingModeRef.current = nextFacing;
             setIsRearCamera(nextFacing === 'environment');
             await replaceTrackAcrossPeers('video', newTrack);
             setNotice(nextFacing === 'environment' ? 'Switched to rear camera' : 'Switched to front camera');
         } catch (err) {
             setNotice('Unable to switch camera on this device.');
+        } finally {
+            cameraBusyRef.current = false;
         }
     }, [replaceTrackAcrossPeers, screen, video]);
 
@@ -1319,6 +1405,7 @@ export default function VideoMeetComponent() {
                                                 ref={(ref) => {
                                                     if (ref && remoteVideo.stream && ref.srcObject !== remoteVideo.stream) {
                                                         ref.srcObject = remoteVideo.stream;
+                                                        ref.play?.().catch(() => {});
                                                     }
                                                 }}
                                                 autoPlay
