@@ -39,6 +39,7 @@ function HomeComponent() {
     const [meetingTitle, setMeetingTitle] = useState('');
     const [passcode, setPasscode] = useState('');
     const [allowGuests, setAllowGuests] = useState(true);
+    const [waitingRoom, setWaitingRoom] = useState(false);
     const [busy, setBusy] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
     const [recentMeetings, setRecentMeetings] = useState([]);
@@ -85,6 +86,7 @@ function HomeComponent() {
             const room = await createMeetingRoom({
                 title: meetingTitle.trim() || 'Executive Sync',
                 allowGuests,
+                waitingRoom,
                 passcode: passcode.trim() || undefined
             });
             navigate(`/${room.meetingCode}`);
@@ -186,6 +188,21 @@ function HomeComponent() {
                                             label={
                                                 <Typography variant="body2" color="text.secondary">
                                                     Allow external guests to join with code (without CONFERA account)
+                                                </Typography>
+                                            }
+                                        />
+
+                                        <FormControlLabel
+                                            control={
+                                                <Switch
+                                                    checked={waitingRoom}
+                                                    color="secondary"
+                                                    onChange={(e) => setWaitingRoom(e.target.checked)}
+                                                />
+                                            }
+                                            label={
+                                                <Typography variant="body2" color="text.secondary">
+                                                    Enable Waiting Room (Host must admit participants before entry)
                                                 </Typography>
                                             }
                                         />

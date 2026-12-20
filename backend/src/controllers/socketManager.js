@@ -62,11 +62,44 @@ export const connectToSocket = (server) => {
 
     const rooms = new Map();
     const socketToRoom = new Map();
+    const socketToWaitingRoom = new Map();
 
     const getParticipantsList = (room) => Array.from(room.participants.values());
     const getConnectionsList = (room) => Array.from(room.participants.keys());
+    const getWaitingList = (room) => Array.from(room.waitingQueue.values());
+
+    const emitWaitingQueueToHosts = (room) => {
+        const queue = getWaitingList(room);
+        for (const p of room.participants.values()) {
+            if (p.isHost) {
+                io.to(p.socketId).emit("waiting-queue-updated", queue);
+            }
+        }
+    };
+
+    const cleanupRoomIfEmpty = (roomCode, room) => {
+        if (room.participants.size === 0 && room.waitingQueue.size === 0) {
+            rooms.delete(roomCode);
+        }
+    };
+
+    const removeFromWaitingRoom = (socketId) => {
+        const waitingRoomCode = socketToWaitingRoom.get(socketId);
+        socketToWaitingRoom.delete(socketId);
+        if (!waitingRoomCode) return;
+
+        const room = rooms.get(waitingRoomCode);
+        if (!room) return;
+
+        if (room.waitingQueue.delete(socketId)) {
+            emitWaitingQueueToHosts(room);
+        }
+        cleanupRoomIfEmpty(waitingRoomCode, room);
+    };
 
     const removeSocketFromRoom = (socketId) => {
+        removeFromWaitingRoom(socketId);
+
         const roomCode = socketToRoom.get(socketId);
         socketToRoom.delete(socketId);
 
@@ -75,6 +108,7 @@ export const connectToSocket = (server) => {
         const room = rooms.get(roomCode);
         if (!room) return;
 
+        const departing = room.participants.get(socketId);
         room.participants.delete(socketId);
 
         const targetSocket = io.sockets.sockets.get(socketId);
@@ -83,10 +117,45 @@ export const connectToSocket = (server) => {
         }
 
         if (room.participants.size === 0) {
+            // Decline remaining waiting guests when the room closes completely
+            for (const waiting of room.waitingQueue.values()) {
+                socketToWaitingRoom.delete(waiting.socketId);
+                io.to(waiting.socketId).emit("join-error", {
+                    code: "ROOM_CLOSED",
+                    message: "The host has ended or left the meeting."
+                });
+            }
+            room.waitingQueue.clear();
             rooms.delete(roomCode);
         } else {
-            io.to(roomCode).emit("user-left", socketId, getParticipantsList(room));
+            io.to(roomCode).emit("user-left", socketId, getParticipantsList(room), {
+                displayName: departing?.displayName || "Participant"
+            });
         }
+    };
+
+    const admitSocketToRoom = async (targetSocket, roomCode, participantInfo) => {
+        const room = rooms.get(roomCode);
+        if (!room) return;
+
+        room.participants.set(targetSocket.id, participantInfo);
+        socketToRoom.set(targetSocket.id, roomCode);
+        await targetSocket.join(roomCode);
+
+        const participants = getParticipantsList(room);
+        const connections = getConnectionsList(room);
+
+        targetSocket.emit("room-joined", {
+            roomCode,
+            isHost: participantInfo.isHost,
+            isLocked: room.isLocked,
+            waitingRoom: room.waitingRoom,
+            participants,
+            waitingParticipants: participantInfo.isHost ? getWaitingList(room) : [],
+            messages: room.messages
+        });
+
+        io.to(roomCode).emit("user-joined", targetSocket.id, connections, participants);
     };
 
     const verifyActiveHostSocket = async (socket) => {
@@ -114,6 +183,13 @@ export const connectToSocket = (server) => {
         if (!room) return;
         room.isLocked = Boolean(isLocked);
         io.to(roomCode).emit("room-lock-updated", { isLocked: room.isLocked });
+    };
+
+    io.syncRoomWaiting = (roomCode, waitingRoom) => {
+        const room = rooms.get(roomCode);
+        if (!room) return;
+        room.waitingRoom = Boolean(waitingRoom);
+        io.to(roomCode).emit("room-waiting-updated", { waitingRoom: room.waitingRoom });
     };
 
     io.use(async (socket, next) => {
@@ -169,7 +245,7 @@ export const connectToSocket = (server) => {
                     }
                 }
 
-                if (socketToRoom.has(socket.id)) {
+                if (socketToRoom.has(socket.id) || socketToWaitingRoom.has(socket.id)) {
                     removeSocketFromRoom(socket.id);
                 }
 
@@ -178,10 +254,12 @@ export const connectToSocket = (server) => {
 
                 let isHost = false;
                 let isLocked = Boolean(existingRoomState?.isLocked);
+                let waitingRoom = Boolean(existingRoomState?.waitingRoom);
 
                 if (dbRoom) {
                     isHost = Boolean(socket.data.user && dbRoom.hostId.equals(socket.data.user._id));
                     isLocked = Boolean(dbRoom.isLocked);
+                    waitingRoom = Boolean(dbRoom.waitingRoom);
 
                     if (!dbRoom.allowGuests && !socket.data.user) {
                         socket.emit("join-error", {
@@ -239,49 +317,149 @@ export const connectToSocket = (server) => {
                     ? (requestedName || socket.data.user.name)
                     : (requestedName || "Guest");
 
+                const audioEnabled = isObj && typeof payload.audioEnabled === "boolean"
+                    ? payload.audioEnabled
+                    : true;
+                const videoEnabled = isObj && typeof payload.videoEnabled === "boolean"
+                    ? payload.videoEnabled
+                    : true;
+
                 if (!rooms.has(roomCode)) {
                     rooms.set(roomCode, {
                         participants: new Map(),
+                        waitingQueue: new Map(),
                         messages: [],
                         isLocked,
+                        waitingRoom,
                         hostUserId: dbRoom
                             ? dbRoom.hostId.toString()
                             : (socket.data.user ? socket.data.user._id.toString() : null)
                     });
                 } else if (dbRoom) {
                     existingRoomState.isLocked = dbRoom.isLocked;
+                    existingRoomState.waitingRoom = Boolean(dbRoom.waitingRoom);
                     existingRoomState.hostUserId = dbRoom.hostId.toString();
                 }
 
                 const room = rooms.get(roomCode);
-                room.participants.set(socket.id, {
+                const participantInfo = {
                     socketId: socket.id,
                     displayName,
                     username: socket.data.user ? socket.data.user.username : null,
                     isHost,
-                    isGuest: !socket.data.user
-                });
-                socketToRoom.set(socket.id, roomCode);
+                    isGuest: !socket.data.user,
+                    audioEnabled,
+                    videoEnabled,
+                    isScreenSharing: false
+                };
 
-                await socket.join(roomCode);
+                if (room.waitingRoom && !isHost) {
+                    room.waitingQueue.set(socket.id, {
+                        socketId: socket.id,
+                        displayName,
+                        username: participantInfo.username,
+                        isGuest: participantInfo.isGuest,
+                        requestedAt: new Date().toISOString(),
+                        participantInfo
+                    });
+                    socketToWaitingRoom.set(socket.id, roomCode);
+                    socket.emit("waiting-for-host", {
+                        roomCode,
+                        title: dbRoom?.title || "CONFERA Meeting"
+                    });
+                    emitWaitingQueueToHosts(room);
+                    return;
+                }
 
-                const participants = getParticipantsList(room);
-                const connections = getConnectionsList(room);
-
-                socket.emit("room-joined", {
-                    roomCode,
-                    isHost,
-                    isLocked: room.isLocked,
-                    participants,
-                    messages: room.messages
-                });
-
-                io.to(roomCode).emit("user-joined", socket.id, connections, participants);
+                await admitSocketToRoom(socket, roomCode, participantInfo);
             } catch (error) {
                 socket.emit("join-error", {
                     code: "JOIN_FAILED",
                     message: "Unable to join the meeting right now."
                 });
+            }
+        });
+
+        socket.on("media-state", (payload) => {
+            if (!isPlainObject(payload)) return;
+            const roomCode = socketToRoom.get(socket.id);
+            if (!roomCode) return;
+
+            const room = rooms.get(roomCode);
+            const participant = room?.participants.get(socket.id);
+            if (!room || !participant) return;
+
+            if (typeof payload.audioEnabled === "boolean") {
+                participant.audioEnabled = payload.audioEnabled;
+            }
+            if (typeof payload.videoEnabled === "boolean") {
+                participant.videoEnabled = payload.videoEnabled;
+            }
+            if (typeof payload.isScreenSharing === "boolean") {
+                participant.isScreenSharing = payload.isScreenSharing;
+            }
+
+            io.to(roomCode).emit("participant-media-updated", {
+                socketId: socket.id,
+                audioEnabled: participant.audioEnabled,
+                videoEnabled: participant.videoEnabled,
+                isScreenSharing: participant.isScreenSharing
+            });
+        });
+
+        socket.on("admit-participant", async (targetSocketId) => {
+            try {
+                if (typeof targetSocketId !== "string") return;
+                const ctx = await verifyActiveHostSocket(socket);
+                if (!ctx) {
+                    socket.emit("room-error", { message: "Only the host can admit waiting participants." });
+                    return;
+                }
+                if (ctx.revoked) {
+                    socket.emit("room-error", { message: "Session revoked. Please sign in again." });
+                    return;
+                }
+
+                const entry = ctx.room.waitingQueue.get(targetSocketId);
+                if (!entry) return;
+
+                const targetSocket = io.sockets.sockets.get(targetSocketId);
+                ctx.room.waitingQueue.delete(targetSocketId);
+                socketToWaitingRoom.delete(targetSocketId);
+                emitWaitingQueueToHosts(ctx.room);
+
+                if (targetSocket) {
+                    await admitSocketToRoom(targetSocket, ctx.roomCode, entry.participantInfo);
+                }
+            } catch (error) {
+                socket.emit("room-error", { message: "Unable to admit participant." });
+            }
+        });
+
+        socket.on("decline-participant", async (targetSocketId) => {
+            try {
+                if (typeof targetSocketId !== "string") return;
+                const ctx = await verifyActiveHostSocket(socket);
+                if (!ctx) {
+                    socket.emit("room-error", { message: "Only the host can decline waiting participants." });
+                    return;
+                }
+                if (ctx.revoked) {
+                    socket.emit("room-error", { message: "Session revoked. Please sign in again." });
+                    return;
+                }
+
+                if (!ctx.room.waitingQueue.has(targetSocketId)) return;
+                ctx.room.waitingQueue.delete(targetSocketId);
+                socketToWaitingRoom.delete(targetSocketId);
+                emitWaitingQueueToHosts(ctx.room);
+
+                io.to(targetSocketId).emit("join-error", {
+                    code: "HOST_DECLINED",
+                    message: "Your request to join was declined by the host."
+                });
+            } catch (error) {
+                socket.emit("room-error", { message: "Unable to decline participant." });
             }
         });
 
@@ -357,6 +535,30 @@ export const connectToSocket = (server) => {
             }
         });
 
+        socket.on("toggle-waiting-room", async () => {
+            try {
+                const ctx = await verifyActiveHostSocket(socket);
+                if (!ctx) {
+                    socket.emit("room-error", { message: "Only the host can change waiting room settings." });
+                    return;
+                }
+                if (ctx.revoked) {
+                    socket.emit("room-error", { message: "Session revoked. Please sign in again." });
+                    return;
+                }
+
+                ctx.room.waitingRoom = !ctx.room.waitingRoom;
+                await MeetingRoom.updateOne(
+                    { meetingCode: ctx.roomCode },
+                    { $set: { waitingRoom: ctx.room.waitingRoom } }
+                ).catch(() => {});
+
+                io.to(ctx.roomCode).emit("room-waiting-updated", { waitingRoom: ctx.room.waitingRoom });
+            } catch (error) {
+                socket.emit("room-error", { message: "Unable to update waiting room setting." });
+            }
+        });
+
         socket.on("mute-participant", async (targetSocketId) => {
             try {
                 if (typeof targetSocketId !== "string") return;
@@ -370,8 +572,17 @@ export const connectToSocket = (server) => {
                     return;
                 }
 
-                if (targetSocketId === socket.id || !ctx.room.participants.has(targetSocketId)) return;
+                const targetParticipant = ctx.room.participants.get(targetSocketId);
+                if (targetSocketId === socket.id || !targetParticipant) return;
+
+                targetParticipant.audioEnabled = false;
                 io.to(targetSocketId).emit("force-mute", { by: ctx.caller.displayName });
+                io.to(ctx.roomCode).emit("participant-media-updated", {
+                    socketId: targetSocketId,
+                    audioEnabled: false,
+                    videoEnabled: targetParticipant.videoEnabled,
+                    isScreenSharing: targetParticipant.isScreenSharing
+                });
             } catch (error) {
                 socket.emit("room-error", { message: "Unable to mute participant." });
             }
@@ -415,6 +626,14 @@ export const connectToSocket = (server) => {
                 io.to(ctx.roomCode).emit("meeting-ended", {
                     message: "The host ended the meeting."
                 });
+
+                for (const waiting of ctx.room.waitingQueue.values()) {
+                    socketToWaitingRoom.delete(waiting.socketId);
+                    io.to(waiting.socketId).emit("join-error", {
+                        code: "MEETING_ENDED",
+                        message: "The host ended the meeting."
+                    });
+                }
 
                 const memberIds = getConnectionsList(ctx.room);
                 for (const memberId of memberIds) {

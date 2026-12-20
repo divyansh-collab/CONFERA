@@ -7,6 +7,22 @@ import { isValidMeetingCode, normalizeMeetingCode } from "../utils/authToken.js"
 
 const CODE_CHARS = "abcdefghijkmnpqrstuvwxyz23456789";
 
+const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+
+const getConfiguredIceServers = () => {
+    const raw = process.env.ICE_SERVERS_JSON;
+    if (!raw) return DEFAULT_ICE_SERVERS;
+    try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+        }
+    } catch (e) {
+        // Fallback to default STUN if env JSON is malformed
+    }
+    return DEFAULT_ICE_SERVERS;
+};
+
 const generateMeetingCode = () => {
     const bytes = crypto.randomBytes(9);
     let raw = "";
@@ -24,7 +40,9 @@ const formatRoomInfo = (room, currentUser) => ({
     isHost: Boolean(currentUser && room.hostId.equals(currentUser._id)),
     isLocked: room.isLocked,
     allowGuests: room.allowGuests,
-    requiresPasscode: Boolean(room.passcodeHash)
+    waitingRoom: Boolean(room.waitingRoom),
+    requiresPasscode: Boolean(room.passcodeHash),
+    iceServers: getConfiguredIceServers()
 });
 
 export const createMeeting = async (req, res, next) => {
@@ -32,6 +50,7 @@ export const createMeeting = async (req, res, next) => {
         const rawTitle = typeof req.body?.title === "string" ? req.body.title.trim() : "";
         const title = rawTitle ? rawTitle.slice(0, 100) : "Video Meeting";
         const allowGuests = req.body?.allowGuests !== undefined ? Boolean(req.body.allowGuests) : true;
+        const waitingRoom = Boolean(req.body?.waitingRoom);
         const rawPasscode = typeof req.body?.passcode === "string" ? req.body.passcode.trim() : "";
 
         if (rawPasscode) {
@@ -80,6 +99,7 @@ export const createMeeting = async (req, res, next) => {
             hostUsername: req.user.username,
             title,
             allowGuests,
+            waitingRoom,
             passcodeHash
         });
 
@@ -114,7 +134,9 @@ export const getMeetingInfo = async (req, res, next) => {
                 isHost: false,
                 isLocked: false,
                 allowGuests: true,
-                requiresPasscode: false
+                waitingRoom: false,
+                requiresPasscode: false,
+                iceServers: getConfiguredIceServers()
             });
         }
 
@@ -141,11 +163,15 @@ export const updateMeetingSettings = async (req, res, next) => {
         }
 
         const lockChanged = typeof req.body?.isLocked === "boolean" && req.body.isLocked !== room.isLocked;
+        const waitingChanged = typeof req.body?.waitingRoom === "boolean" && req.body.waitingRoom !== room.waitingRoom;
         if (typeof req.body?.isLocked === "boolean") {
             room.isLocked = req.body.isLocked;
         }
         if (typeof req.body?.allowGuests === "boolean") {
             room.allowGuests = req.body.allowGuests;
+        }
+        if (typeof req.body?.waitingRoom === "boolean") {
+            room.waitingRoom = req.body.waitingRoom;
         }
         if (typeof req.body?.title === "string" && req.body.title.trim()) {
             room.title = req.body.title.trim().slice(0, 100);
@@ -155,6 +181,9 @@ export const updateMeetingSettings = async (req, res, next) => {
 
         if (lockChanged && typeof req.app.locals.syncRoomLock === "function") {
             req.app.locals.syncRoomLock(meetingCode, room.isLocked);
+        }
+        if (waitingChanged && typeof req.app.locals.syncRoomWaiting === "function") {
+            req.app.locals.syncRoomWaiting(meetingCode, room.waitingRoom);
         }
 
         return res.status(httpStatus.OK).json(formatRoomInfo(room, req.user));

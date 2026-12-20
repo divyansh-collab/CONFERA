@@ -348,4 +348,86 @@ describe("Authentication, Session Revocation, Error Handling & Room Authorizatio
         bobSocket.disconnect();
         aliceSocket.disconnect();
     });
+
+    test("Waiting room queues non-hosts, enforces Host admit/decline, and syncs participant media state", async () => {
+        const loginA = await api("/api/v1/users/login", {
+            method: "POST",
+            body: { username: "alice_01", password: "password123" }
+        });
+        assert.equal(loginA.status, 200);
+        const hostToken = loginA.data.token;
+
+        const roomRes = await api("/api/v1/meetings", {
+            method: "POST",
+            token: hostToken,
+            body: { title: "Board Waiting Room", allowGuests: true, waitingRoom: true }
+        });
+        assert.equal(roomRes.status, 201);
+        assert.equal(roomRes.data.waitingRoom, true);
+        const roomCode = roomRes.data.meetingCode;
+
+        const hostSocket = await connectSocket(hostToken);
+        const hostJoinedP = waitForEvent(hostSocket, "room-joined");
+        hostSocket.emit("join-call", {
+            roomCode,
+            displayName: "Alice",
+            audioEnabled: true,
+            videoEnabled: true
+        });
+        const hostJoined = await hostJoinedP;
+        assert.equal(hostJoined.isHost, true);
+        assert.equal(hostJoined.waitingRoom, true);
+
+        // Guest 1 enters waiting room
+        const guest1 = await connectSocket(null);
+        const g1WaitingP = waitForEvent(guest1, "waiting-for-host");
+        const hostQueue1P = waitForEvent(hostSocket, "waiting-queue-updated");
+        guest1.emit("join-call", { roomCode, displayName: "Blocked Guest" });
+        await g1WaitingP;
+        const queue1 = await hostQueue1P;
+        assert.equal(queue1.length, 1);
+        assert.equal(queue1[0].displayName, "Blocked Guest");
+
+        // Signed-in Bob enters waiting room; Bob cannot admit himself
+        const bobSocket = await connectSocket(tokenB);
+        const bobWaitingP = waitForEvent(bobSocket, "waiting-for-host");
+        const hostQueue2P = waitForEvent(hostSocket, "waiting-queue-updated");
+        bobSocket.emit("join-call", {
+            roomCode,
+            displayName: "Bob",
+            audioEnabled: false,
+            videoEnabled: false
+        });
+        await bobWaitingP;
+        const queue2 = await hostQueue2P;
+        assert.equal(queue2.length, 2);
+
+        const nonHostAdmitErrP = waitForEvent(bobSocket, "room-error");
+        bobSocket.emit("admit-participant", bobSocket.id);
+        await nonHostAdmitErrP;
+
+        // Host declines Guest 1
+        const g1DeclinedP = waitForEvent(guest1, "join-error");
+        hostSocket.emit("decline-participant", guest1.id);
+        const g1Declined = await g1DeclinedP;
+        assert.equal(g1Declined.code, "HOST_DECLINED");
+
+        // Host admits Bob
+        const bobAdmittedP = waitForEvent(bobSocket, "room-joined");
+        hostSocket.emit("admit-participant", bobSocket.id);
+        const bobJoined = await bobAdmittedP;
+        assert.equal(bobJoined.isHost, false);
+
+        // Bob toggles media state -> Alice sees participant-media-updated
+        const mediaUpdatedP = waitForEvent(hostSocket, "participant-media-updated");
+        bobSocket.emit("media-state", { audioEnabled: true, videoEnabled: true, isScreenSharing: false });
+        const mediaEvt = await mediaUpdatedP;
+        assert.equal(mediaEvt.socketId, bobSocket.id);
+        assert.equal(mediaEvt.audioEnabled, true);
+        assert.equal(mediaEvt.videoEnabled, true);
+
+        guest1.disconnect();
+        bobSocket.disconnect();
+        hostSocket.disconnect();
+    });
 });

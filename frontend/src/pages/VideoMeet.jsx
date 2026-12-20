@@ -8,7 +8,12 @@ import {
     Box,
     Button,
     Chip,
+    CircularProgress,
     Container,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
     Divider,
     Grid,
     IconButton,
@@ -21,74 +26,39 @@ import {
     Tooltip,
     Typography
 } from '@mui/material';
-import VideocamIcon from '@mui/icons-material/Videocam';
-import VideocamOffIcon from '@mui/icons-material/VideocamOff';
+import AspectRatioIcon from '@mui/icons-material/AspectRatio';
 import CallEndIcon from '@mui/icons-material/CallEnd';
-import MicIcon from '@mui/icons-material/Mic';
-import MicOffIcon from '@mui/icons-material/MicOff';
-import ScreenShareIcon from '@mui/icons-material/ScreenShare';
-import StopScreenShareIcon from '@mui/icons-material/StopScreenShare';
+import CameraswitchIcon from '@mui/icons-material/Cameraswitch';
 import ChatIcon from '@mui/icons-material/Chat';
+import CheckIcon from '@mui/icons-material/Check';
+import CloseIcon from '@mui/icons-material/Close';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import HourglassTopIcon from '@mui/icons-material/HourglassTop';
 import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import MicIcon from '@mui/icons-material/Mic';
+import MicOffIcon from '@mui/icons-material/MicOff';
 import PeopleOutlineIcon from '@mui/icons-material/PeopleOutline';
 import PersonRemoveIcon from '@mui/icons-material/PersonRemove';
-import VolumeOffIcon from '@mui/icons-material/VolumeOff';
+import ScreenShareIcon from '@mui/icons-material/ScreenShare';
 import SendIcon from '@mui/icons-material/Send';
+import StopScreenShareIcon from '@mui/icons-material/StopScreenShare';
+import VideocamIcon from '@mui/icons-material/Videocam';
+import VideocamOffIcon from '@mui/icons-material/VideocamOff';
+import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import server from '../environment';
 import { AuthContext } from '../contexts/AuthContext';
 import ConferaLogo from '../components/ConferaLogo';
+import {
+    ActiveSpeakerMonitor,
+    createBlackTrack,
+    createPlaceholderStream,
+    createSilenceTrack,
+    getAvatarColor,
+    getIceServers,
+    getInitials
+} from '../utils/mediaHelpers';
 import styles from '../styles/videoComponent.module.css';
-
-const peerConfigConnections = {
-    iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' }
-    ]
-};
-
-const createSilenceTrack = () => {
-    try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const ctx = new AudioCtx();
-        const oscillator = ctx.createOscillator();
-        const dst = oscillator.connect(ctx.createMediaStreamDestination());
-        oscillator.start();
-        const track = dst.stream.getAudioTracks()[0];
-        if (track) {
-            track.enabled = false;
-            track._isPlaceholder = true;
-        }
-        return track;
-    } catch (e) {
-        return null;
-    }
-};
-
-const createBlackTrack = ({ width = 640, height = 360 } = {}) => {
-    try {
-        const canvas = Object.assign(document.createElement('canvas'), { width, height });
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-            ctx.fillStyle = '#0F172A';
-            ctx.fillRect(0, 0, width, height);
-        }
-        const stream = canvas.captureStream(5);
-        const track = stream.getVideoTracks()[0];
-        if (track) {
-            track.enabled = false;
-            track._isPlaceholder = true;
-        }
-        return track;
-    } catch (e) {
-        return null;
-    }
-};
-
-const createPlaceholderStream = () => {
-    const tracks = [createBlackTrack(), createSilenceTrack()].filter(Boolean);
-    return new MediaStream(tracks);
-};
 
 const formatDuration = (totalSeconds) => {
     const mins = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
@@ -112,28 +82,44 @@ export default function VideoMeetComponent() {
     const screenStreamRef = useRef(null);
     const connectionsRef = useRef({});
     const pendingIceRef = useRef({});
+    const remoteStreamsRef = useRef({});
+    const speakerMonitorRef = useRef(null);
     const showModalRef = useRef(false);
+    const inCallRef = useRef(false);
     const videoEnabledRef = useRef(false);
+    const audioEnabledRef = useRef(false);
     const videoAvailableRef = useRef(false);
+    const roomInfoRef = useRef(null);
+    const facingModeRef = useRef('user');
+    const displayNameRef = useRef('');
 
     const [videoAvailable, setVideoAvailable] = useState(false);
     const [audioAvailable, setAudioAvailable] = useState(false);
     const [screenAvailable, setScreenAvailable] = useState(false);
+    const [hasMultipleCameras, setHasMultipleCameras] = useState(false);
+    const [isRearCamera, setIsRearCamera] = useState(false);
+
     const [video, setVideo] = useState(false);
     const [audio, setAudio] = useState(false);
     const [screen, setScreen] = useState(false);
 
     const [askForUsername, setAskForUsername] = useState(true);
+    const [inWaitingRoom, setInWaitingRoom] = useState(false);
     const [username, setUsername] = useState('');
     const [passcode, setPasscode] = useState('');
     const [roomInfo, setRoomInfo] = useState(null);
     const [joinError, setJoinError] = useState('');
     const [connecting, setConnecting] = useState(false);
+    const [reconnecting, setReconnecting] = useState(false);
 
     const [isHost, setIsHost] = useState(false);
     const [isLocked, setIsLocked] = useState(false);
+    const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(false);
     const [participants, setParticipants] = useState([]);
+    const [waitingQueue, setWaitingQueue] = useState([]);
     const [videos, setVideos] = useState([]);
+    const [activeSpeakers, setActiveSpeakers] = useState(() => new Set());
+    const [fitModes, setFitModes] = useState({});
     const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
     const [showModal, setShowModal] = useState(false);
@@ -142,18 +128,32 @@ export default function VideoMeetComponent() {
     const [message, setMessage] = useState('');
     const [newMessages, setNewMessages] = useState(0);
     const [notice, setNotice] = useState('');
+    const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+    const [terminalDialog, setTerminalDialog] = useState(null);
 
     useEffect(() => {
         showModalRef.current = showModal;
     }, [showModal]);
 
     useEffect(() => {
+        inCallRef.current = !askForUsername;
+    }, [askForUsername]);
+
+    useEffect(() => {
         videoEnabledRef.current = video;
     }, [video]);
 
     useEffect(() => {
+        audioEnabledRef.current = audio;
+    }, [audio]);
+
+    useEffect(() => {
         videoAvailableRef.current = videoAvailable;
     }, [videoAvailable]);
+
+    useEffect(() => {
+        roomInfoRef.current = roomInfo;
+    }, [roomInfo]);
 
     useEffect(() => {
         if (userData?.name) {
@@ -166,11 +166,38 @@ export default function VideoMeetComponent() {
             setElapsedSeconds(0);
             return undefined;
         }
+        window.scrollTo(0, 0);
         const timer = setInterval(() => {
             setElapsedSeconds((prev) => prev + 1);
         }, 1000);
         return () => clearInterval(timer);
     }, [askForUsername]);
+
+    useEffect(() => {
+        const monitor = new ActiveSpeakerMonitor((nextSet) => {
+            setActiveSpeakers(new Set(nextSet));
+        });
+        speakerMonitorRef.current = monitor;
+        return () => {
+            monitor.destroy();
+            speakerMonitorRef.current = null;
+        };
+    }, []);
+
+    useEffect(() => {
+        speakerMonitorRef.current?.setStream('local', localStreamRef.current, audio);
+    }, [audio, video]);
+
+    const refreshCameraCount = useCallback(async () => {
+        if (!navigator.mediaDevices?.enumerateDevices) return;
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cams = devices.filter((d) => d.kind === 'videoinput');
+            setHasMultipleCameras(cams.length > 1);
+        } catch (e) {
+            // ignore permission-restricted enumeration
+        }
+    }, []);
 
     const attachLocalPreview = useCallback((stream) => {
         localStreamRef.current = stream;
@@ -193,6 +220,10 @@ export default function VideoMeetComponent() {
         }
         attachLocalPreview(stream);
 
+        if (kind === 'audio') {
+            speakerMonitorRef.current?.setStream('local', stream, Boolean(newTrack?.enabled));
+        }
+
         const peerEntries = Object.values(connectionsRef.current);
         await Promise.all(
             peerEntries.map(async (pc) => {
@@ -206,6 +237,20 @@ export default function VideoMeetComponent() {
         );
     }, [attachLocalPreview]);
 
+    const closeAllPeerConnections = useCallback(() => {
+        Object.values(connectionsRef.current).forEach((pc) => {
+            try {
+                pc.close();
+            } catch (e) {
+                // ignore
+            }
+        });
+        connectionsRef.current = {};
+        pendingIceRef.current = {};
+        remoteStreamsRef.current = {};
+        setVideos([]);
+    }, []);
+
     const cleanupSession = useCallback(() => {
         if (screenStreamRef.current) {
             screenStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -215,23 +260,15 @@ export default function VideoMeetComponent() {
             localStreamRef.current.getTracks().forEach((t) => t.stop());
             localStreamRef.current = null;
         }
-        Object.values(connectionsRef.current).forEach((pc) => {
-            try {
-                pc.close();
-            } catch (e) {
-                // ignore cleanup errors
-            }
-        });
-        connectionsRef.current = {};
-        pendingIceRef.current = {};
+        closeAllPeerConnections();
         if (socketRef.current) {
             socketRef.current.removeAllListeners();
             socketRef.current.disconnect();
             socketRef.current = null;
         }
-        setVideos([]);
         setParticipants([]);
-    }, []);
+        setWaitingQueue([]);
+    }, [closeAllPeerConnections]);
 
     useEffect(() => {
         if (!isValidCode) return undefined;
@@ -261,12 +298,15 @@ export default function VideoMeetComponent() {
 
             if (navigator.mediaDevices?.getUserMedia) {
                 try {
-                    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'user' },
+                        audio: true
+                    });
                     hasVideo = stream.getVideoTracks().length > 0;
                     hasAudio = stream.getAudioTracks().length > 0;
                 } catch (err) {
                     try {
-                        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
                         hasVideo = stream.getVideoTracks().length > 0;
                     } catch (videoErr) {
                         hasVideo = false;
@@ -306,6 +346,8 @@ export default function VideoMeetComponent() {
             setVideo(hasVideo);
             setAudio(hasAudio);
             attachLocalPreview(stream);
+            speakerMonitorRef.current?.setStream('local', stream, hasAudio);
+            refreshCameraCount();
         };
 
         initMedia();
@@ -314,20 +356,26 @@ export default function VideoMeetComponent() {
             mounted = false;
             cleanupSession();
         };
-    }, [attachLocalPreview, cleanupSession, isValidCode]);
+    }, [attachLocalPreview, cleanupSession, isValidCode, refreshCameraCount]);
 
     useEffect(() => {
-        if (!askForUsername && localVideoref.current && localStreamRef.current) {
+        if (localVideoref.current && localStreamRef.current) {
             localVideoref.current.srcObject = localStreamRef.current;
         }
-    }, [askForUsername]);
+    }, [askForUsername, inWaitingRoom]);
+
+    const emitMediaState = useCallback((nextState) => {
+        socketRef.current?.emit('media-state', nextState);
+    }, []);
 
     const createPeerConnection = useCallback((peerId) => {
         if (connectionsRef.current[peerId]) {
             return connectionsRef.current[peerId];
         }
 
-        const pc = new RTCPeerConnection(peerConfigConnections);
+        const pc = new RTCPeerConnection({
+            iceServers: getIceServers(roomInfoRef.current)
+        });
         connectionsRef.current[peerId] = pc;
 
         pc.onicecandidate = (event) => {
@@ -336,8 +384,24 @@ export default function VideoMeetComponent() {
             }
         };
 
+        pc.onconnectionstatechange = async () => {
+            if (pc.connectionState === 'failed' && socketRef.current && socketIdRef.current) {
+                try {
+                    pc.restartIce();
+                    const offer = await pc.createOffer({ iceRestart: true });
+                    await pc.setLocalDescription(offer);
+                    socketRef.current.emit('signal', peerId, JSON.stringify({ sdp: pc.localDescription }));
+                } catch (e) {
+                    // Ignore if peer closed during restart
+                }
+            }
+        };
+
         pc.ontrack = (event) => {
             const remoteStream = event.streams?.[0] || new MediaStream([event.track]);
+            remoteStreamsRef.current[peerId] = remoteStream;
+            speakerMonitorRef.current?.setStream(peerId, remoteStream, true);
+
             setVideos((prev) => {
                 const exists = prev.some((v) => v.socketId === peerId);
                 if (exists) {
@@ -409,6 +473,7 @@ export default function VideoMeetComponent() {
             socketRef.current.disconnect();
         }
 
+        displayNameRef.current = displayNameValue;
         const token = localStorage.getItem('token');
         const socket = server
             ? io(server, { auth: token ? { token } : {} })
@@ -416,36 +481,63 @@ export default function VideoMeetComponent() {
         socketRef.current = socket;
 
         socket.on('connect', () => {
+            const wasInCall = inCallRef.current;
+            if (wasInCall) {
+                closeAllPeerConnections();
+            }
+            setReconnecting(false);
             socketIdRef.current = socket.id;
             socket.emit('join-call', {
                 roomCode,
                 displayName: displayNameValue,
-                passcode: passcode.trim() || undefined
+                passcode: passcode.trim() || undefined,
+                audioEnabled: audioEnabledRef.current,
+                videoEnabled: videoEnabledRef.current
             });
+        });
+
+        socket.on('disconnect', () => {
+            if (inCallRef.current) {
+                setReconnecting(true);
+            }
         });
 
         socket.on('connect_error', (err) => {
             setConnecting(false);
-            setJoinError(
-                err?.message?.includes('Unauthorized')
-                    ? 'Your session is invalid or expired. Please sign in again.'
-                    : 'Unable to connect to the CONFERA meeting server.'
-            );
-            socket.disconnect();
+            setReconnecting(false);
+            if (!inCallRef.current) {
+                setJoinError(
+                    err?.message?.includes('Unauthorized')
+                        ? 'Your session is invalid or expired. Please sign in again.'
+                        : 'Unable to connect to the CONFERA meeting server.'
+                );
+                socket.disconnect();
+            }
         });
 
         socket.on('join-error', (payload) => {
             setConnecting(false);
+            setInWaitingRoom(false);
+            setAskForUsername(true);
             setJoinError(payload?.message || 'Unable to join this meeting.');
             socket.disconnect();
         });
 
+        socket.on('waiting-for-host', () => {
+            setConnecting(false);
+            setJoinError('');
+            setInWaitingRoom(true);
+        });
+
         socket.on('room-joined', (data) => {
             setConnecting(false);
+            setInWaitingRoom(false);
             setJoinError('');
             setIsHost(Boolean(data.isHost));
             setIsLocked(Boolean(data.isLocked));
+            setWaitingRoomEnabled(Boolean(data.waitingRoom));
             setParticipants(Array.isArray(data.participants) ? data.participants : []);
+            setWaitingQueue(Array.isArray(data.waitingParticipants) ? data.waitingParticipants : []);
             setMessages(
                 Array.isArray(data.messages)
                     ? data.messages.map((m) => ({
@@ -459,9 +551,26 @@ export default function VideoMeetComponent() {
             setAskForUsername(false);
         });
 
+        socket.on('waiting-queue-updated', (queue) => {
+            const list = Array.isArray(queue) ? queue : [];
+            setWaitingQueue((prev) => {
+                if (list.length > prev.length) {
+                    const latest = list[list.length - 1];
+                    setNotice(`${latest.displayName} is in the waiting room`);
+                }
+                return list;
+            });
+        });
+
         socket.on('user-joined', async (joinedId, clients, participantsList) => {
             if (Array.isArray(participantsList)) {
                 setParticipants(participantsList);
+                if (joinedId !== socketIdRef.current) {
+                    const joinedUser = participantsList.find((p) => p.socketId === joinedId);
+                    if (joinedUser) {
+                        setNotice(`${joinedUser.displayName} joined`);
+                    }
+                }
             }
 
             const newPeers = [];
@@ -489,12 +598,31 @@ export default function VideoMeetComponent() {
             }
         });
 
+        socket.on('participant-media-updated', ({ socketId, audioEnabled, videoEnabled, isScreenSharing }) => {
+            setParticipants((prev) =>
+                prev.map((p) =>
+                    p.socketId === socketId
+                        ? { ...p, audioEnabled, videoEnabled, isScreenSharing }
+                        : p
+                )
+            );
+            const stream = remoteStreamsRef.current[socketId];
+            if (stream) {
+                speakerMonitorRef.current?.setStream(socketId, stream, Boolean(audioEnabled));
+            }
+        });
+
         socket.on('signal', handleSignal);
 
-        socket.on('user-left', (leftId, participantsList) => {
+        socket.on('user-left', (leftId, participantsList, meta) => {
             if (Array.isArray(participantsList)) {
                 setParticipants(participantsList);
             }
+            if (meta?.displayName) {
+                setNotice(`${meta.displayName} left`);
+            }
+            speakerMonitorRef.current?.removeStream(leftId);
+            delete remoteStreamsRef.current[leftId];
             if (connectionsRef.current[leftId]) {
                 try {
                     connectionsRef.current[leftId].close();
@@ -523,6 +651,12 @@ export default function VideoMeetComponent() {
             setNotice(locked ? 'Meeting locked by host' : 'Meeting unlocked by host');
         });
 
+        socket.on('room-waiting-updated', (payload) => {
+            const enabled = Boolean(payload?.waitingRoom);
+            setWaitingRoomEnabled(enabled);
+            setNotice(enabled ? 'Waiting room enabled' : 'Waiting room disabled');
+        });
+
         socket.on('force-mute', (payload) => {
             const tracks = localStreamRef.current?.getAudioTracks() || [];
             tracks.forEach((t) => {
@@ -533,21 +667,27 @@ export default function VideoMeetComponent() {
         });
 
         socket.on('kicked-from-call', (payload) => {
-            alert(payload?.message || 'You were removed from the meeting.');
-            leaveAndRedirect();
+            cleanupSession();
+            setTerminalDialog({
+                title: 'Removed from Meeting',
+                message: payload?.message || 'You were removed from the meeting by the host.'
+            });
         });
 
         socket.on('meeting-ended', (payload) => {
-            alert(payload?.message || 'The host ended the meeting.');
-            leaveAndRedirect();
+            cleanupSession();
+            setTerminalDialog({
+                title: 'Meeting Ended',
+                message: payload?.message || 'The host ended the meeting for all participants.'
+            });
         });
 
         socket.on('room-error', (payload) => {
             setNotice(payload?.message || 'Action not authorized.');
         });
-    }, [createPeerConnection, handleSignal, leaveAndRedirect, passcode, roomCode]);
+    }, [cleanupSession, closeAllPeerConnections, createPeerConnection, handleSignal, passcode, roomCode]);
 
-    const handleToggleVideo = async () => {
+    const handleToggleVideo = useCallback(async () => {
         if (screen) {
             setNotice('Stop screen sharing before toggling camera.');
             return;
@@ -559,14 +699,19 @@ export default function VideoMeetComponent() {
             if (videoAvailable && currentTrack && !currentTrack._isPlaceholder) {
                 currentTrack.enabled = true;
                 setVideo(true);
+                emitMediaState({ videoEnabled: true });
             } else {
                 try {
-                    const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                    const camStream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: facingModeRef.current }
+                    });
                     const camTrack = camStream.getVideoTracks()[0];
                     if (camTrack) {
                         await replaceTrackAcrossPeers('video', camTrack);
                         setVideoAvailable(true);
                         setVideo(true);
+                        emitMediaState({ videoEnabled: true });
+                        refreshCameraCount();
                     }
                 } catch (err) {
                     setNotice('Camera is unavailable or permission was denied.');
@@ -577,10 +722,11 @@ export default function VideoMeetComponent() {
                 currentTrack.enabled = false;
             }
             setVideo(false);
+            emitMediaState({ videoEnabled: false });
         }
-    };
+    }, [emitMediaState, refreshCameraCount, replaceTrackAcrossPeers, screen, video, videoAvailable]);
 
-    const handleToggleAudio = async () => {
+    const handleToggleAudio = useCallback(async () => {
         const next = !audio;
         const currentTrack = localStreamRef.current?.getAudioTracks()?.[0];
 
@@ -588,6 +734,7 @@ export default function VideoMeetComponent() {
             if (audioAvailable && currentTrack && !currentTrack._isPlaceholder) {
                 currentTrack.enabled = true;
                 setAudio(true);
+                emitMediaState({ audioEnabled: true });
             } else {
                 try {
                     const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -596,6 +743,7 @@ export default function VideoMeetComponent() {
                         await replaceTrackAcrossPeers('audio', micTrack);
                         setAudioAvailable(true);
                         setAudio(true);
+                        emitMediaState({ audioEnabled: true });
                     }
                 } catch (err) {
                     setNotice('Microphone is unavailable or permission was denied.');
@@ -606,8 +754,35 @@ export default function VideoMeetComponent() {
                 currentTrack.enabled = false;
             }
             setAudio(false);
+            emitMediaState({ audioEnabled: false });
         }
-    };
+    }, [audio, audioAvailable, emitMediaState, replaceTrackAcrossPeers]);
+
+    const handleFlipCamera = useCallback(async () => {
+        if (!video || screen) return;
+        const nextFacing = facingModeRef.current === 'user' ? 'environment' : 'user';
+        try {
+            let camStream;
+            try {
+                camStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { exact: nextFacing } }
+                });
+            } catch (exactErr) {
+                camStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: nextFacing }
+                });
+            }
+            const newTrack = camStream.getVideoTracks()[0];
+            if (!newTrack) return;
+
+            facingModeRef.current = nextFacing;
+            setIsRearCamera(nextFacing === 'environment');
+            await replaceTrackAcrossPeers('video', newTrack);
+            setNotice(nextFacing === 'environment' ? 'Switched to rear camera' : 'Switched to front camera');
+        } catch (err) {
+            setNotice('Unable to switch camera on this device.');
+        }
+    }, [replaceTrackAcrossPeers, screen, video]);
 
     const stopScreenShare = useCallback(async () => {
         if (screenStreamRef.current) {
@@ -618,7 +793,9 @@ export default function VideoMeetComponent() {
         let restoredTrack = null;
         if (videoAvailableRef.current && videoEnabledRef.current) {
             try {
-                const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                const camStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: facingModeRef.current }
+                });
                 restoredTrack = camStream.getVideoTracks()[0] || null;
             } catch (err) {
                 restoredTrack = null;
@@ -631,9 +808,10 @@ export default function VideoMeetComponent() {
 
         await replaceTrackAcrossPeers('video', restoredTrack);
         setScreen(false);
-    }, [replaceTrackAcrossPeers]);
+        emitMediaState({ isScreenSharing: false, videoEnabled: Boolean(videoEnabledRef.current) });
+    }, [emitMediaState, replaceTrackAcrossPeers]);
 
-    const handleToggleScreen = async () => {
+    const handleToggleScreen = useCallback(async () => {
         if (screen) {
             await stopScreenShare();
             return;
@@ -656,27 +834,53 @@ export default function VideoMeetComponent() {
 
             await replaceTrackAcrossPeers('video', screenTrack);
             setScreen(true);
+            emitMediaState({ isScreenSharing: true, videoEnabled: true });
         } catch (err) {
             // User cancelled screen share dialog
         }
-    };
+    }, [emitMediaState, replaceTrackAcrossPeers, screen, stopScreenShare]);
 
     const handleEndCall = () => {
         socketRef.current?.emit('leave-call');
         leaveAndRedirect();
     };
 
-    const handleToggleDrawer = (tabIndex) => {
-        if (showModal && drawerTab === tabIndex) {
-            setShowModal(false);
-        } else {
+    const handleToggleDrawer = useCallback((tabIndex) => {
+        setShowModal((prevOpen) => {
+            if (prevOpen && drawerTab === tabIndex) {
+                return false;
+            }
             setDrawerTab(tabIndex);
-            setShowModal(true);
             if (tabIndex === 0) {
                 setNewMessages(0);
             }
-        }
-    };
+            return true;
+        });
+    }, [drawerTab]);
+
+    useEffect(() => {
+        if (askForUsername) return undefined;
+        const onKeyDown = (e) => {
+            const tag = e.target?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+                return;
+            }
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            const key = e.key.toLowerCase();
+            if (key === 'm') {
+                e.preventDefault();
+                handleToggleAudio();
+            } else if (key === 'v') {
+                e.preventDefault();
+                handleToggleVideo();
+            } else if (key === 'c') {
+                e.preventDefault();
+                handleToggleDrawer(0);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [askForUsername, handleToggleAudio, handleToggleDrawer, handleToggleVideo]);
 
     const sendMessage = (e) => {
         e.preventDefault();
@@ -710,9 +914,11 @@ export default function VideoMeetComponent() {
         }
     };
 
-    const getParticipantName = (socketId) => {
-        const p = participants.find((item) => item.socketId === socketId);
-        return p ? `${p.displayName}${p.isHost ? ' (Host)' : ''}` : 'Participant';
+    const toggleTileFit = (socketId) => {
+        setFitModes((prev) => ({
+            ...prev,
+            [socketId]: prev[socketId] === 'contain' ? 'cover' : 'contain'
+        }));
     };
 
     if (!isValidCode) {
@@ -737,6 +943,8 @@ export default function VideoMeetComponent() {
         roomInfo && ((roomInfo.isLocked && !roomInfo.isHost) || (!roomInfo.allowGuests && !userData))
     );
 
+    const localDisplayName = username.trim() || userData?.name || 'You';
+
     return (
         <div>
             {askForUsername ? (
@@ -750,7 +958,7 @@ export default function VideoMeetComponent() {
                         </Container>
                     </Box>
 
-                    <Container maxWidth="lg" sx={{ py: { xs: 4, md: 6 } }}>
+                    <Container maxWidth="lg" sx={{ py: { xs: 3, md: 6 } }}>
                         <Grid container spacing={4} alignItems="center">
                             <Grid item xs={12} md={7}>
                                 <Box
@@ -769,8 +977,28 @@ export default function VideoMeetComponent() {
                                         autoPlay
                                         muted
                                         playsInline
+                                        className={!isRearCamera ? styles.localVideoMirrored : ''}
                                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                                     />
+
+                                    {!video && (
+                                        <Box className={styles.avatarFallbackOverlay}>
+                                            <Avatar
+                                                sx={{
+                                                    width: 72,
+                                                    height: 72,
+                                                    fontSize: '1.5rem',
+                                                    fontWeight: 700,
+                                                    bgcolor: getAvatarColor(localDisplayName)
+                                                }}
+                                            >
+                                                {getInitials(localDisplayName)}
+                                            </Avatar>
+                                            <Typography variant="body2" sx={{ color: '#CBD5E1' }}>
+                                                Camera is off
+                                            </Typography>
+                                        </Box>
+                                    )}
 
                                     <Box
                                         sx={{
@@ -779,7 +1007,8 @@ export default function VideoMeetComponent() {
                                             left: 14,
                                             display: 'flex',
                                             gap: 1,
-                                            flexWrap: 'wrap'
+                                            flexWrap: 'wrap',
+                                            zIndex: 2
                                         }}
                                     >
                                         <Chip
@@ -801,7 +1030,8 @@ export default function VideoMeetComponent() {
                                             left: '50%',
                                             transform: 'translateX(-50%)',
                                             display: 'flex',
-                                            gap: 1.5
+                                            gap: 1.5,
+                                            zIndex: 2
                                         }}
                                     >
                                         <Tooltip title={audio ? 'Mute microphone' : 'Unmute microphone'}>
@@ -840,85 +1070,105 @@ export default function VideoMeetComponent() {
 
                             <Grid item xs={12} md={5}>
                                 <Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, borderRadius: 3 }}>
-                                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" sx={{ mb: 1.5 }}>
-                                        <Chip label={`Room: ${roomCode}`} size="small" sx={{ fontWeight: 700 }} />
-                                        {roomInfo?.isHost && <Chip label="Host Access" size="small" color="secondary" />}
-                                        {roomInfo?.isLocked && <Chip icon={<LockIcon />} label="Locked" size="small" color="error" />}
-                                    </Stack>
+                                    {inWaitingRoom ? (
+                                        <Box sx={{ textAlign: 'center', py: 2 }}>
+                                            <CircularProgress size={36} color="secondary" sx={{ mb: 2 }} />
+                                            <Typography variant="h5" sx={{ color: '#0F172A', mb: 1 }}>
+                                                In Waiting Room
+                                            </Typography>
+                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                                                Please wait — the host of <strong>{roomInfo?.title || roomCode}</strong> has been notified and will admit you shortly.
+                                            </Typography>
+                                            <Button variant="outlined" color="error" onClick={leaveAndRedirect}>
+                                                Leave Waiting Room
+                                            </Button>
+                                        </Box>
+                                    ) : (
+                                        <>
+                                            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
+                                                <Chip label={`Room: ${roomCode}`} size="small" sx={{ fontWeight: 700 }} />
+                                                {roomInfo?.isHost && <Chip label="Host Access" size="small" color="secondary" />}
+                                                {roomInfo?.waitingRoom && (
+                                                    <Chip icon={<HourglassTopIcon />} label="Waiting Room" size="small" variant="outlined" />
+                                                )}
+                                                {roomInfo?.isLocked && <Chip icon={<LockIcon />} label="Locked" size="small" color="error" />}
+                                            </Stack>
 
-                                    <Typography variant="h5" sx={{ color: '#0F172A', mb: 0.5 }}>
-                                        {roomInfo?.title || 'Ready to join?'}
-                                    </Typography>
-                                    <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-                                        {roomInfo?.hostUsername
-                                            ? `Hosted by @${roomInfo.hostUsername} · Check audio and video before entering.`
-                                            : 'Verify your display name and preview before joining the room.'}
-                                    </Typography>
+                                            <Typography variant="h5" sx={{ color: '#0F172A', mb: 0.5 }}>
+                                                {roomInfo?.title || 'Ready to join?'}
+                                            </Typography>
+                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                                                {roomInfo?.hostUsername
+                                                    ? `Hosted by @${roomInfo.hostUsername} · Check audio and video before entering.`
+                                                    : 'Verify your display name and preview before joining the room.'}
+                                            </Typography>
 
-                                    {roomInfo && !roomInfo.allowGuests && !userData && (
-                                        <Alert
-                                            severity="warning"
-                                            sx={{ mb: 2 }}
-                                            action={
-                                                <Button
-                                                    color="inherit"
-                                                    size="small"
-                                                    onClick={() => navigate('/auth', { state: { from: location } })}
+                                            {roomInfo && !roomInfo.allowGuests && !userData && (
+                                                <Alert
+                                                    severity="warning"
+                                                    sx={{ mb: 2 }}
+                                                    action={
+                                                        <Button
+                                                            color="inherit"
+                                                            size="small"
+                                                            onClick={() => navigate('/auth', { state: { from: location } })}
+                                                        >
+                                                            Sign In
+                                                        </Button>
+                                                    }
                                                 >
-                                                    Sign In
+                                                    This corporate room requires an authenticated CONFERA account.
+                                                </Alert>
+                                            )}
+
+                                            {roomInfo?.isLocked && !roomInfo?.isHost && (
+                                                <Alert severity="error" sx={{ mb: 2 }}>
+                                                    This meeting is currently locked by the host.
+                                                </Alert>
+                                            )}
+
+                                            <Box component="form" onSubmit={handleLobbyConnect} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                                <TextField
+                                                    id="lobby-display-name"
+                                                    name="displayName"
+                                                    label="Your Display Name"
+                                                    value={username}
+                                                    required
+                                                    onChange={(e) => {
+                                                        setUsername(e.target.value);
+                                                        if (joinError) setJoinError('');
+                                                    }}
+                                                />
+
+                                                {roomInfo?.requiresPasscode && !roomInfo?.isHost && (
+                                                    <TextField
+                                                        id="lobby-passcode"
+                                                        name="passcode"
+                                                        type="password"
+                                                        label="Meeting Passcode"
+                                                        value={passcode}
+                                                        required
+                                                        onChange={(e) => {
+                                                            setPasscode(e.target.value);
+                                                            if (joinError) setJoinError('');
+                                                        }}
+                                                    />
+                                                )}
+
+                                                {joinError && <Alert severity="error">{joinError}</Alert>}
+
+                                                <Button
+                                                    type="submit"
+                                                    variant="contained"
+                                                    color="secondary"
+                                                    size="large"
+                                                    disabled={connecting || blockedInLobby}
+                                                >
+                                                    {connecting ? 'Connecting to Room...' : 'Join Meeting'}
                                                 </Button>
-                                            }
-                                        >
-                                            This corporate room requires an authenticated CONFERA account.
-                                        </Alert>
+                                            </Box>
+                                        </>
                                     )}
-
-                                    {roomInfo?.isLocked && !roomInfo?.isHost && (
-                                        <Alert severity="error" sx={{ mb: 2 }}>
-                                            This meeting is currently locked by the host.
-                                        </Alert>
-                                    )}
-
-                                    <Box component="form" onSubmit={handleLobbyConnect} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                        <TextField
-                                            id="lobby-display-name"
-                                            name="displayName"
-                                            label="Your Display Name"
-                                            value={username}
-                                            required
-                                            onChange={(e) => {
-                                                setUsername(e.target.value);
-                                                if (joinError) setJoinError('');
-                                            }}
-                                        />
-
-                                        {roomInfo?.requiresPasscode && !roomInfo?.isHost && (
-                                            <TextField
-                                                id="lobby-passcode"
-                                                name="passcode"
-                                                type="password"
-                                                label="Meeting Passcode"
-                                                value={passcode}
-                                                required
-                                                onChange={(e) => {
-                                                    setPasscode(e.target.value);
-                                                    if (joinError) setJoinError('');
-                                                }}
-                                            />
-                                        )}
-
-                                        {joinError && <Alert severity="error">{joinError}</Alert>}
-
-                                        <Button
-                                            type="submit"
-                                            variant="contained"
-                                            color="secondary"
-                                            size="large"
-                                            disabled={connecting || blockedInLobby}
-                                        >
-                                            {connecting ? 'Connecting to Room...' : 'Join Meeting'}
-                                        </Button>
-                                    </Box>
                                 </Paper>
                             </Grid>
                         </Grid>
@@ -927,16 +1177,21 @@ export default function VideoMeetComponent() {
             ) : (
                 <div className={styles.meetVideoContainer}>
                     <div className={styles.topBar}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-                            <ConferaLogo variant="light" size="small" />
-                            <Divider orientation="vertical" flexItem sx={{ borderColor: 'rgba(148,163,184,0.25)' }} />
-                            <Typography variant="subtitle2" fontWeight={700} sx={{ color: '#F8FAFC' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                            <Box sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
+                                <ConferaLogo variant="light" size="small" />
+                            </Box>
+                            <Typography
+                                variant="subtitle2"
+                                fontWeight={700}
+                                sx={{ color: '#F8FAFC', display: { xs: 'none', md: 'block' }, whiteSpace: 'nowrap' }}
+                            >
                                 {roomInfo?.title || 'CONFERA Meeting'}
                             </Typography>
                             <Chip
                                 label={roomCode}
                                 size="small"
-                                sx={{ bgcolor: '#1E293B', color: '#E2E8F0', fontWeight: 600 }}
+                                sx={{ bgcolor: '#1E293B', color: '#E2E8F0', fontWeight: 600, maxWidth: 135 }}
                             />
                             <Chip
                                 label={formatDuration(elapsedSeconds)}
@@ -948,46 +1203,71 @@ export default function VideoMeetComponent() {
                                     <ContentCopyIcon fontSize="small" />
                                 </IconButton>
                             </Tooltip>
-                            {isHost && <Chip label="Host" size="small" color="secondary" />}
+                            {isHost && (
+                                <Chip
+                                    label="Host"
+                                    size="small"
+                                    color="secondary"
+                                    sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                                />
+                            )}
                             {isLocked && <Chip icon={<LockIcon />} label="Locked" size="small" color="error" />}
                         </Box>
 
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
                             {isHost && (
                                 <>
-                                    <Button
-                                        size="small"
-                                        variant="outlined"
-                                        sx={{ color: '#E2E8F0', borderColor: 'rgba(148,163,184,0.35)' }}
-                                        startIcon={isLocked ? <LockOpenIcon /> : <LockIcon />}
-                                        onClick={() => socketRef.current?.emit('toggle-room-lock')}
-                                    >
-                                        {isLocked ? 'Unlock Room' : 'Lock Room'}
-                                    </Button>
+                                    <Tooltip title={isLocked ? 'Unlock Room' : 'Lock Room'}>
+                                        <IconButton
+                                            size="small"
+                                            sx={{
+                                                color: isLocked ? '#FCA5A5' : '#E2E8F0',
+                                                border: '1px solid rgba(148,163,184,0.35)'
+                                            }}
+                                            aria-label={isLocked ? 'Unlock Room' : 'Lock Room'}
+                                            onClick={() => socketRef.current?.emit('toggle-room-lock')}
+                                        >
+                                            {isLocked ? <LockOpenIcon fontSize="small" /> : <LockIcon fontSize="small" />}
+                                        </IconButton>
+                                    </Tooltip>
                                     <Button
                                         size="small"
                                         variant="contained"
                                         color="error"
-                                        onClick={() => socketRef.current?.emit('end-meeting')}
+                                        sx={{ minHeight: 32, px: 1.5, fontSize: '0.78rem' }}
+                                        onClick={() => setConfirmEndOpen(true)}
                                     >
-                                        End For All
+                                        End
                                     </Button>
                                 </>
                             )}
-                            <Button
-                                size="small"
-                                variant="outlined"
-                                startIcon={<PeopleOutlineIcon />}
-                                sx={{ color: '#E2E8F0', borderColor: 'rgba(148,163,184,0.35)' }}
-                                onClick={() => handleToggleDrawer(1)}
-                            >
-                                People ({participants.length})
-                            </Button>
+                            <Badge badgeContent={waitingQueue.length} color="warning">
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    startIcon={<PeopleOutlineIcon />}
+                                    sx={{
+                                        color: '#E2E8F0',
+                                        borderColor: 'rgba(148,163,184,0.35)',
+                                        minHeight: 32,
+                                        px: 1.25
+                                    }}
+                                    onClick={() => handleToggleDrawer(1)}
+                                >
+                                    {participants.length}
+                                </Button>
+                            </Badge>
                         </Box>
                     </div>
 
+                    {reconnecting && (
+                        <Alert severity="warning" sx={{ borderRadius: 0, py: 0.5 }}>
+                            Network connection interrupted — attempting to reconnect...
+                        </Alert>
+                    )}
+
                     <div className={styles.mainStage}>
-                        <div className={styles.conferenceView}>
+                        <div className={styles.conferenceView} data-count={videos.length}>
                             {videos.length === 0 ? (
                                 <Box
                                     sx={{
@@ -1017,23 +1297,80 @@ export default function VideoMeetComponent() {
                                     </Button>
                                 </Box>
                             ) : (
-                                videos.map((remoteVideo) => (
-                                    <div key={remoteVideo.socketId} className={styles.videoTile}>
-                                        <video
-                                            data-socket={remoteVideo.socketId}
-                                            ref={(ref) => {
-                                                if (ref && remoteVideo.stream && ref.srcObject !== remoteVideo.stream) {
-                                                    ref.srcObject = remoteVideo.stream;
-                                                }
-                                            }}
-                                            autoPlay
-                                            playsInline
-                                        />
-                                        <span className={styles.tileLabel}>
-                                            {getParticipantName(remoteVideo.socketId)}
-                                        </span>
-                                    </div>
-                                ))
+                                videos.map((remoteVideo) => {
+                                    const participant = participants.find((item) => item.socketId === remoteVideo.socketId);
+                                    const remoteName = participant?.displayName || 'Participant';
+                                    const isRemoteHost = Boolean(participant?.isHost);
+                                    const isRemoteMuted = participant ? !participant.audioEnabled : false;
+                                    const showAvatarFallback = participant
+                                        ? (!participant.videoEnabled && !participant.isScreenSharing)
+                                        : false;
+                                    const isSpeaking = !isRemoteMuted && activeSpeakers.has(remoteVideo.socketId);
+                                    const fitMode = fitModes[remoteVideo.socketId] || (participant?.isScreenSharing ? 'contain' : 'cover');
+
+                                    return (
+                                        <div
+                                            key={remoteVideo.socketId}
+                                            className={`${styles.videoTile} ${isSpeaking ? styles.videoTileSpeaking : ''}`}
+                                        >
+                                            <video
+                                                data-socket={remoteVideo.socketId}
+                                                className={fitMode === 'contain' ? styles.tileFitContain : styles.tileFitCover}
+                                                ref={(ref) => {
+                                                    if (ref && remoteVideo.stream && ref.srcObject !== remoteVideo.stream) {
+                                                        ref.srcObject = remoteVideo.stream;
+                                                    }
+                                                }}
+                                                autoPlay
+                                                playsInline
+                                            />
+
+                                            {showAvatarFallback && (
+                                                <div className={styles.avatarFallbackOverlay}>
+                                                    <Avatar
+                                                        sx={{
+                                                            width: 72,
+                                                            height: 72,
+                                                            fontSize: '1.5rem',
+                                                            fontWeight: 700,
+                                                            bgcolor: getAvatarColor(remoteName)
+                                                        }}
+                                                    >
+                                                        {getInitials(remoteName)}
+                                                    </Avatar>
+                                                    <Chip
+                                                        icon={<VideocamOffIcon sx={{ fontSize: 15, color: '#CBD5E1 !important' }} />}
+                                                        label="Camera off"
+                                                        size="small"
+                                                        sx={{ bgcolor: 'rgba(15,23,42,0.75)', color: '#CBD5E1' }}
+                                                    />
+                                                </div>
+                                            )}
+
+                                            <div className={styles.tileTopActions}>
+                                                <Tooltip title={fitMode === 'contain' ? 'Fill frame' : 'Fit entire video'}>
+                                                    <IconButton
+                                                        size="small"
+                                                        aria-label="Toggle video fit mode"
+                                                        onClick={() => toggleTileFit(remoteVideo.socketId)}
+                                                        sx={{
+                                                            bgcolor: 'rgba(15, 23, 42, 0.72)',
+                                                            color: '#E2E8F0',
+                                                            '&:hover': { bgcolor: 'rgba(15, 23, 42, 0.92)' }
+                                                        }}
+                                                    >
+                                                        <AspectRatioIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            </div>
+
+                                            <span className={styles.tileLabel}>
+                                                {isRemoteMuted && <MicOffIcon sx={{ fontSize: 15, color: '#F87171' }} />}
+                                                <span>{remoteName}{isRemoteHost ? ' (Host)' : ''}</span>
+                                            </span>
+                                        </div>
+                                    );
+                                })
                             )}
                         </div>
 
@@ -1050,7 +1387,7 @@ export default function VideoMeetComponent() {
                                     indicatorColor="secondary"
                                 >
                                     <Tab label="Chat" />
-                                    <Tab label={`People (${participants.length})`} />
+                                    <Tab label={`People (${participants.length}${waitingQueue.length ? ` · +${waitingQueue.length}` : ''})`} />
                                 </Tabs>
 
                                 {drawerTab === 0 ? (
@@ -1114,6 +1451,88 @@ export default function VideoMeetComponent() {
                                     </div>
                                 ) : (
                                     <Box sx={{ p: 2, overflowY: 'auto', flex: 1 }}>
+                                        {isHost && (
+                                            <Box sx={{ mb: 2, p: 1.5, bgcolor: '#F8FAFC', borderRadius: 2, border: '1px solid #E2E8F0' }}>
+                                                <Typography variant="caption" fontWeight={700} color="#0369A1" display="block" sx={{ mb: 1 }}>
+                                                    HOST CONTROLS
+                                                </Typography>
+                                                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                                                    <Button
+                                                        size="small"
+                                                        variant={isLocked ? 'contained' : 'outlined'}
+                                                        color={isLocked ? 'error' : 'primary'}
+                                                        onClick={() => socketRef.current?.emit('toggle-room-lock')}
+                                                    >
+                                                        {isLocked ? 'Unlock Room' : 'Lock Room'}
+                                                    </Button>
+                                                    <Button
+                                                        size="small"
+                                                        variant={waitingRoomEnabled ? 'contained' : 'outlined'}
+                                                        color="secondary"
+                                                        onClick={() => socketRef.current?.emit('toggle-waiting-room')}
+                                                    >
+                                                        {waitingRoomEnabled ? 'Waiting Room On' : 'Waiting Room Off'}
+                                                    </Button>
+                                                </Stack>
+                                            </Box>
+                                        )}
+
+                                        {isHost && waitingQueue.length > 0 && (
+                                            <Box sx={{ mb: 2 }}>
+                                                <Typography variant="caption" fontWeight={700} color="warning.main" display="block" sx={{ mb: 1 }}>
+                                                    WAITING ROOM ({waitingQueue.length})
+                                                </Typography>
+                                                {waitingQueue.map((w) => (
+                                                    <Box
+                                                        key={w.socketId}
+                                                        sx={{
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'space-between',
+                                                            py: 1,
+                                                            px: 1.25,
+                                                            mb: 1,
+                                                            bgcolor: '#FFFBEB',
+                                                            border: '1px solid #FDE68A',
+                                                            borderRadius: 2
+                                                        }}
+                                                    >
+                                                        <Box>
+                                                            <Typography variant="body2" fontWeight={600}>
+                                                                {w.displayName}
+                                                            </Typography>
+                                                            <Typography variant="caption" color="text.secondary">
+                                                                {w.isGuest ? 'Guest' : `@${w.username}`}
+                                                            </Typography>
+                                                        </Box>
+                                                        <Stack direction="row" spacing={0.5}>
+                                                            <Tooltip title="Admit">
+                                                                <IconButton
+                                                                    size="small"
+                                                                    color="success"
+                                                                    aria-label={`Admit ${w.displayName}`}
+                                                                    onClick={() => socketRef.current?.emit('admit-participant', w.socketId)}
+                                                                >
+                                                                    <CheckIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                            <Tooltip title="Decline">
+                                                                <IconButton
+                                                                    size="small"
+                                                                    color="error"
+                                                                    aria-label={`Decline ${w.displayName}`}
+                                                                    onClick={() => socketRef.current?.emit('decline-participant', w.socketId)}
+                                                                >
+                                                                    <CloseIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                        </Stack>
+                                                    </Box>
+                                                ))}
+                                                <Divider sx={{ my: 1.5 }} />
+                                            </Box>
+                                        )}
+
                                         {participants.map((p) => (
                                             <Box
                                                 key={p.socketId}
@@ -1126,8 +1545,8 @@ export default function VideoMeetComponent() {
                                                 }}
                                             >
                                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                                                    <Avatar sx={{ width: 32, height: 32, fontSize: '0.8rem', bgcolor: p.isHost ? '#0369A1' : '#334155' }}>
-                                                        {(p.displayName || 'G').slice(0, 1).toUpperCase()}
+                                                    <Avatar sx={{ width: 32, height: 32, fontSize: '0.8rem', bgcolor: p.isHost ? '#0369A1' : getAvatarColor(p.displayName) }}>
+                                                        {getInitials(p.displayName)}
                                                     </Avatar>
                                                     <Box>
                                                         <Typography variant="body2" fontWeight={600}>
@@ -1135,6 +1554,7 @@ export default function VideoMeetComponent() {
                                                         </Typography>
                                                         <Typography variant="caption" color="text.secondary">
                                                             {p.isHost ? 'Host' : p.isGuest ? 'Guest' : `@${p.username}`}
+                                                            {!p.audioEnabled ? ' · Muted' : ''}
                                                         </Typography>
                                                     </Box>
                                                 </Box>
@@ -1169,22 +1589,44 @@ export default function VideoMeetComponent() {
                         )}
                     </div>
 
-                    <div className={styles.meetUserVideoWrap}>
+                    <div
+                        className={`${styles.meetUserVideoWrap} ${
+                            audio && activeSpeakers.has('local') ? styles.meetUserVideoWrapSpeaking : ''
+                        }`}
+                    >
                         <video
-                            className={styles.meetUserVideo}
+                            className={`${styles.meetUserVideo} ${!screen && !isRearCamera ? styles.localVideoMirrored : ''}`}
                             ref={localVideoref}
                             autoPlay
                             muted
                             playsInline
                         />
-                        <span className={styles.tileLabel}>
-                            You {!audio ? '· Muted' : ''}
-                        </span>
+                        {!video && !screen && (
+                            <div className={styles.avatarFallbackOverlay}>
+                                <Avatar
+                                    sx={{
+                                        width: 40,
+                                        height: 40,
+                                        fontSize: '0.9rem',
+                                        fontWeight: 700,
+                                        bgcolor: getAvatarColor(localDisplayName)
+                                    }}
+                                >
+                                    {getInitials(localDisplayName)}
+                                </Avatar>
+                            </div>
+                        )}
+                        {!audio && (
+                            <span className={styles.pipMuteBadge} aria-label="You are muted">
+                                <MicOffIcon sx={{ fontSize: 13 }} />
+                            </span>
+                        )}
+                        <span className={styles.pipLabel}>You</span>
                     </div>
 
                     <div className={styles.dockWrapper}>
                         <div className={styles.buttonContainers}>
-                            <Tooltip title={video ? 'Turn camera off' : 'Turn camera on'}>
+                            <Tooltip title={video ? 'Turn camera off (V)' : 'Turn camera on (V)'}>
                                 <IconButton
                                     className={video ? styles.controlBtn : styles.controlBtnMuted}
                                     onClick={handleToggleVideo}
@@ -1195,7 +1637,7 @@ export default function VideoMeetComponent() {
                                 </IconButton>
                             </Tooltip>
 
-                            <Tooltip title={audio ? 'Mute microphone' : 'Unmute microphone'}>
+                            <Tooltip title={audio ? 'Mute microphone (M)' : 'Unmute microphone (M)'}>
                                 <IconButton
                                     className={audio ? styles.controlBtn : styles.controlBtnMuted}
                                     onClick={handleToggleAudio}
@@ -1205,6 +1647,19 @@ export default function VideoMeetComponent() {
                                     {audio ? <MicIcon /> : <MicOffIcon />}
                                 </IconButton>
                             </Tooltip>
+
+                            {hasMultipleCameras && video && !screen && (
+                                <Tooltip title="Switch camera">
+                                    <IconButton
+                                        className={styles.controlBtn}
+                                        onClick={handleFlipCamera}
+                                        style={{ color: 'white' }}
+                                        aria-label="Switch front or back camera"
+                                    >
+                                        <CameraswitchIcon />
+                                    </IconButton>
+                                </Tooltip>
+                            )}
 
                             {screenAvailable && (
                                 <Tooltip title={screen ? 'Stop screen share' : 'Share screen'}>
@@ -1219,7 +1674,7 @@ export default function VideoMeetComponent() {
                                 </Tooltip>
                             )}
 
-                            <Tooltip title="Room Chat">
+                            <Tooltip title="Room Chat (C)">
                                 <Badge badgeContent={newMessages} max={99} color="secondary">
                                     <IconButton
                                         className={styles.controlBtn}
@@ -1248,11 +1703,69 @@ export default function VideoMeetComponent() {
                 </div>
             )}
 
+            <Dialog open={confirmEndOpen} onClose={() => setConfirmEndOpen(false)} maxWidth="xs" fullWidth>
+                <DialogTitle sx={{ fontWeight: 700 }}>End Meeting for Everyone?</DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" color="text.secondary">
+                        This will disconnect all participants currently in <strong>{roomCode}</strong>.
+                    </Typography>
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button onClick={() => setConfirmEndOpen(false)}>Cancel</Button>
+                    <Button
+                        variant="contained"
+                        color="error"
+                        onClick={() => {
+                            setConfirmEndOpen(false);
+                            socketRef.current?.emit('end-meeting');
+                        }}
+                    >
+                        End Meeting
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            <Dialog open={Boolean(terminalDialog)} maxWidth="xs" fullWidth>
+                <DialogTitle sx={{ fontWeight: 700 }}>{terminalDialog?.title}</DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" color="text.secondary">
+                        {terminalDialog?.message}
+                    </Typography>
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button
+                        variant="contained"
+                        color="secondary"
+                        onClick={() => {
+                            setTerminalDialog(null);
+                            leaveAndRedirect();
+                        }}
+                    >
+                        Continue
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
             <Snackbar
                 open={Boolean(notice)}
                 autoHideDuration={3500}
                 onClose={() => setNotice('')}
                 message={notice}
+                action={
+                    waitingQueue.length > 0 && isHost && (!showModal || drawerTab !== 1) ? (
+                        <Button
+                            color="secondary"
+                            size="small"
+                            onClick={() => {
+                                setDrawerTab(1);
+                                setShowModal(true);
+                                setNotice('');
+                            }}
+                        >
+                            View
+                        </Button>
+                    ) : null
+                }
             />
         </div>
     );

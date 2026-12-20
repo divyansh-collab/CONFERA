@@ -40,6 +40,7 @@ export const createAppServer = () => {
     const allowedOrigins = buildCorsOrigins();
 
     app.locals.syncRoomLock = io.syncRoomLock;
+    app.locals.syncRoomWaiting = io.syncRoomWaiting;
     app.set("port", Number(process.env.PORT) || 8000);
     app.set("trust proxy", 1);
     app.use(helmet({ contentSecurityPolicy: false }));

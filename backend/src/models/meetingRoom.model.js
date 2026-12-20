@@ -34,6 +34,10 @@ const meetingRoomSchema = new Schema(
             type: Boolean,
             default: true
         },
+        waitingRoom: {
+            type: Boolean,
+            default: false
+        },
         passcodeHash: {
             type: String,
             select: false,

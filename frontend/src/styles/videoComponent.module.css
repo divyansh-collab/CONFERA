@@ -1,6 +1,7 @@
 .meetVideoContainer {
     position: relative;
     height: 100vh;
+    height: 100dvh;
     width: 100%;
     background: #0B1120;
     display: flex;
@@ -12,32 +13,41 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 20px;
-    background: rgba(15, 23, 42, 0.94);
+    padding: 8px 16px;
+    min-height: 54px;
+    background: rgba(15, 23, 42, 0.95);
     color: #F8FAFC;
     border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-    gap: 12px;
-    flex-wrap: wrap;
+    gap: 10px;
     z-index: 3;
+    flex-shrink: 0;
 }
 
 .mainStage {
     position: relative;
     flex: 1;
+    min-height: 0;
     display: flex;
     overflow: hidden;
-    padding: 16px;
-    gap: 16px;
+    padding: 12px;
+    gap: 14px;
 }
 
 .conferenceView {
     flex: 1;
+    min-height: 0;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px;
+    gap: 12px;
     align-content: center;
     overflow-y: auto;
-    padding-bottom: 92px;
+    padding-bottom: 84px;
+}
+
+.conferenceView[data-count='1'] {
+    grid-template-columns: minmax(0, 960px);
+    justify-content: center;
+    align-content: center;
 }
 
 .videoTile {
@@ -49,42 +59,91 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(148, 163, 184, 0.22);
+    border: 2px solid rgba(148, 163, 184, 0.22);
     box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.videoTileSpeaking {
+    border-color: #38BDF8;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.3), 0 12px 30px rgba(2, 6, 23, 0.55);
 }
 
 .videoTile video {
     width: 100%;
     height: 100%;
+}
+
+.tileFitCover {
     object-fit: cover;
+}
+
+.tileFitContain {
+    object-fit: contain;
+    background: #020617;
+}
+
+.localVideoMirrored {
+    transform: scaleX(-1);
+}
+
+.avatarFallbackOverlay {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 35%, #1E293B 0%, #0F172A 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    z-index: 1;
+}
+
+.tileTopActions {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    gap: 6px;
+    z-index: 2;
 }
 
 .tileLabel {
     position: absolute;
-    left: 12px;
-    bottom: 12px;
-    background: rgba(15, 23, 42, 0.82);
+    left: 10px;
+    bottom: 10px;
+    background: rgba(15, 23, 42, 0.84);
     backdrop-filter: blur(8px);
     color: #F8FAFC;
     padding: 4px 10px;
     border-radius: 8px;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
     border: 1px solid rgba(148, 163, 184, 0.2);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 20px);
+    z-index: 2;
 }
 
 .meetUserVideoWrap {
     position: absolute;
-    bottom: 92px;
+    bottom: 88px;
     left: 20px;
-    width: 230px;
+    width: 224px;
     aspect-ratio: 16 / 9;
     border-radius: 14px;
     overflow: hidden;
-    border: 2px solid rgba(56, 189, 248, 0.5);
+    border: 2px solid rgba(148, 163, 184, 0.45);
     background: #0F172A;
-    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55);
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.6);
     z-index: 4;
+    transition: border-color 0.2s ease;
+}
+
+.meetUserVideoWrapSpeaking {
+    border-color: #38BDF8;
 }
 
 .meetUserVideo {
@@ -93,13 +152,42 @@
     object-fit: cover;
 }
 
+.pipLabel {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    background: rgba(15, 23, 42, 0.84);
+    color: #F8FAFC;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    z-index: 2;
+}
+
+.pipMuteBadge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(220, 38, 38, 0.92);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+}
+
 .dockWrapper {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 16px;
+    bottom: 14px;
     display: flex;
     justify-content: center;
+    padding-inline: 10px;
     pointer-events: none;
     z-index: 5;
 }
@@ -108,13 +196,13 @@
     pointer-events: auto;
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-    background: rgba(15, 23, 42, 0.9);
+    gap: 8px;
+    padding: 7px 12px;
+    background: rgba(15, 23, 42, 0.92);
     backdrop-filter: blur(14px);
     border: 1px solid rgba(148, 163, 184, 0.24);
     border-radius: 999px;
-    box-shadow: 0 14px 36px rgba(2, 6, 23, 0.6);
+    box-shadow: 0 14px 36px rgba(2, 6, 23, 0.65);
 }
 
 .controlBtn {
@@ -127,7 +215,7 @@
 .controlBtnMuted {
     width: 44px !important;
     height: 44px !important;
-    background: rgba(220, 38, 38, 0.2) !important;
+    background: rgba(220, 38, 38, 0.22) !important;
     border: 1px solid rgba(248, 113, 113, 0.45) !important;
 }
 
@@ -135,7 +223,7 @@
     height: 44px !important;
     border-radius: 999px !important;
     background: #DC2626 !important;
-    padding-inline: 18px !important;
+    padding-inline: 16px !important;
 }
 
 .chatRoom {
@@ -177,17 +265,94 @@
 }
 
 @media (max-width: 768px) {
-    .chatRoom {
-        position: absolute;
-        right: 10px;
-        top: 10px;
-        bottom: 84px;
-        height: auto;
+    .topBar {
+        padding: 8px 12px;
+        min-height: 50px;
+    }
+
+    .mainStage {
+        padding: 8px;
+    }
+
+    .conferenceView {
+        padding-bottom: 76px;
+        align-content: stretch;
+        grid-template-columns: 1fr;
+    }
+
+    .conferenceView[data-count='1'] {
+        grid-template-columns: 1fr;
+        align-content: stretch;
+    }
+
+    .conferenceView[data-count='1'] .videoTile {
+        aspect-ratio: auto;
+        height: 100%;
+        min-height: 280px;
+    }
+
+    .conferenceView[data-count='2'] {
+        grid-template-rows: 1fr 1fr;
+    }
+
+    .conferenceView[data-count='2'] .videoTile {
+        aspect-ratio: auto;
+        height: 100%;
     }
 
     .meetUserVideoWrap {
-        width: 142px;
-        left: 12px;
+        left: auto;
+        right: 14px;
         bottom: 84px;
+        width: 106px;
+        aspect-ratio: 3 / 4;
+    }
+
+    .pipLabel {
+        left: 6px;
+        bottom: 6px;
+        font-size: 0.68rem;
+        padding: 2px 6px;
+    }
+
+    .pipMuteBadge {
+        top: 6px;
+        right: 6px;
+        width: 22px;
+        height: 22px;
+    }
+
+    .buttonContainers {
+        gap: 6px;
+        padding: 6px 10px;
+    }
+
+    .controlBtn,
+    .controlBtnMuted {
+        width: 40px !important;
+        height: 40px !important;
+    }
+
+    .endCallBtn {
+        height: 40px !important;
+        padding-inline: 12px !important;
+    }
+
+    .chatRoom {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        top: 60px;
+        bottom: 76px;
+        width: auto;
+        max-width: none;
+        height: auto;
+    }
+}
+
+@media (max-width: 768px) and (orientation: landscape) {
+    .meetUserVideoWrap {
+        width: 144px;
+        aspect-ratio: 16 / 9;
     }
 }
