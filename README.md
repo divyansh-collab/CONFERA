@@ -1,7 +1,21 @@
 # CONFERA
 
 **Conferencing made effortless.**  
-A corporate-grade full-stack WebRTC video conferencing platform built with **React**, **Material UI**, **Node.js / Express**, **Socket.IO**, and **MongoDB**.
+A corporate-grade full-stack WebRTC video conferencing platform built with **React**, **Material UI**, **Node.js / Express**, **Socket.IO**, **MongoDB Atlas**, **Google Gemini AI**, and **MediaPipe**.
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-confera--gnpp.onrender.com-46E3B7?style=for-the-badge&logo=render&logoColor=black)](https://confera-gnpp.onrender.com)
+[![API Health](https://img.shields.io/badge/API%20Health-Check-2ea043?style=for-the-badge)](https://confera-gnpp.onrender.com/api/v1/health)
+
+## Live Links
+
+| Service | URL |
+| --- | --- |
+| **Web Application** | https://confera-gnpp.onrender.com |
+| **Health Check** | https://confera-gnpp.onrender.com/api/v1/health |
+| **AI Status** | https://confera-gnpp.onrender.com/api/v1/ai/status |
+| **Source Code** | https://github.com/divyansh-collab/CONFERA |
+
+> **Note:** On free-tier Render hosting, the first request after inactivity may take ~30–50 seconds while the server wakes up.
 
 ## Features
 
@@ -13,7 +27,11 @@ A corporate-grade full-stack WebRTC video conferencing platform built with **Rea
   - Authenticated users can create instant rooms with optional titles, passcodes, and guest access controls (`POST /api/v1/meetings`).
   - Socket.IO verifies JWTs during handshake, enforces room locks, passcodes, and guest policies on `join-call`, restricts signaling to room peers, and protects host actions (`Lock Room`, `Mute Participant`, `Remove Participant`, `End Meeting for All`).
 - **Real-Time WebRTC Video, Audio, Screen Share & Chat**:
-  - Mesh peer connections via `RTCPeerConnection` (`addTrack` / `ontrack` / `replaceTrack`), lobby device preview with hardware fallback, toggleable screen sharing, live room chat, and persistent meeting history.
+  - Mesh peer connections via `RTCPeerConnection` (`addTrack` / `ontrack` / `replaceTrack`), lobby device preview with hardware fallback, toggleable screen sharing, live room chat, live auto-captions, and persistent meeting history.
+- **Google Gemini AI Meeting Briefs & Copilot**:
+  - Generates structured meeting briefs and supports transcript-grounded Q&A Copilot (`gemini-3.5-flash-lite` with fallback chain) protected by room-scoped authorization (`authorizeMeetingAccess`).
+- **On-Device MediaPipe Blur & Smart Audio Alerts**:
+  - Local WASM/Canvas background blur (`@mediapipe/tasks-vision`, zero raw frames sent to servers) and Web Audio API speaking-while-muted detection.
 
 ## Prerequisites
 
